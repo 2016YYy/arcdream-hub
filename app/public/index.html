@@ -468,6 +468,14 @@
       box-shadow: 0 8px 30px rgba(0,0,0,.45); backdrop-filter: blur(8px);
     }
     .starmap-hint { position: absolute; right: 27px; bottom: 22px; z-index: 4; color: #4f6a84; font-size: 9px; letter-spacing: .3px; pointer-events: none; }
+    .starmap-freq-legend {
+      position: absolute; left: 24px; top: 86px; z-index: 5; display: flex; gap: 6px; flex-wrap: wrap;
+      padding: 5px 7px; border: 1px solid rgba(112,226,255,.12); border-radius: 9px;
+      background: rgba(3, 11, 20, .58); backdrop-filter: blur(8px);
+    }
+    .starmap-freq-item { display: flex; align-items: center; gap: 4px; color: #8ca9c2; font-size: 8px; }
+    .starmap-freq-item i { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+    .starmap-freq-item b { color: #dff8ff; font-weight: 600; }
     @keyframes auroraDrift { 0% { transform: translate3d(-2%, -1%, 0) scale(1); } 50% { transform: translate3d(2%, 1.6%, 0) scale(1.04); } 100% { transform: translate3d(1%, -1.5%, 0) scale(1.02); } }
     @keyframes livePulse { 0%, 100% { opacity: .5; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.2); } }
     @keyframes spotlightIn { from { opacity: 0; transform: translateY(7px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -817,6 +825,7 @@
         <div class="starmap-spotlight" id="starmapSpotlight" hidden></div>
         <div class="starmap-tooltip" id="starmapTooltip" hidden></div>
         <div class="starmap-hint">滚轮缩放 · 拖动平移 · 双击复位 · 点击节点查看</div>
+        <div class="starmap-freq-legend" id="starmapFreqLegend" hidden></div>
       </div>
     </section>
 
@@ -1982,6 +1991,11 @@
         var tags = String(m.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean).slice(0, 4);
         var extras = tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; });
         if (m.locked) extras.push('<span class="tag tag-lock">只读</span>');
+        if (m.source === 'bridge-shared') {
+          var heat = m.freq || memoryHeat(m);
+          extras.push('<span class="tag">' + (heat === 'hot' ? '热' : heat === 'warm' ? '温' : '冷') + '记忆</span>');
+          if (Number(m.hits)) extras.push('<span class="tag">调用 ' + Number(m.hits) + '</span>');
+        }
         if (m.source && m.source !== 'manual') extras.push('<span class="tag">' + esc(sourceLabel(m.source)) + '</span>');
         return '<div class="memory-row' + (state.memorySelected && state.memorySelected.id === m.id ? ' selected' : '') + '" data-memory="' + i + '" title="' + esc(m.title || '') + '">' +
           '<h4>' + esc(m.title || '未命名记忆') + '</h4>' +
@@ -1994,7 +2008,7 @@
         $('memoryMeta').textContent = '加载中…';
         return Promise.all([
           api('/api/memory?limit=100&q=' + encodeURIComponent(state.memoryQuery)).catch(function () { return { rows: [], total: 0 }; }),
-          api('/api/bridge/recall?limit=200&q=' + encodeURIComponent(state.memoryQuery)).catch(function () { return { rows: [], memory: {} }; }),
+          api('/api/bridge/recall?limit=1000&q=' + encodeURIComponent(state.memoryQuery)).catch(function () { return { rows: [], memory: {} }; }),
         ]).then(function (results) {
           var local = (results[0] && results[0].rows) || [];
           var localTotal = Number((results[0] && results[0].total) || local.length);
@@ -2005,12 +2019,17 @@
               content: row.content || '', tags: [row.kind, row.origin].filter(Boolean).join(','),
               source: 'bridge-shared', sourcePath: 'shared.sqlite#' + row.id, locked: true,
               createdAt: row.createdAt || 0, updatedAt: row.updatedAt || row.createdAt || 0,
-              kind: row.kind || '记忆',
+              hits: Number(row.hits) || 0, kind: row.kind || '记忆',
             };
           });
           var localKeys = {};
           local.forEach(function (m) { localKeys[String(m.sourcePath || '')] = true; });
           bridgeRows = bridgeRows.filter(function (m) { return !localKeys[m.sourcePath]; });
+          bridgeRows.sort(function (a, b) { return (Number(b.hits) || 0) - (Number(a.hits) || 0) || (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0); });
+          bridgeRows.forEach(function (m, index) {
+            var ratio = bridgeRows.length ? index / bridgeRows.length : 1;
+            m.freq = ratio < 0.14 ? 'hot' : ratio < 0.46 ? 'warm' : 'cold';
+          });
           state.memories = local.concat(bridgeRows);
           var total = localTotal + bridgeRows.length;
           $('memoryMeta').textContent = state.memoryQuery
@@ -2090,6 +2109,7 @@
         state.memorySelected = m;
         state.memorySnapshot = { title: m.title || '', tags: m.tags || '', content: m.content || '' };
         var isShared = m.source === 'bridge-shared';
+        if (isShared && m.bridgeId) post('/api/bridge/touch', { ids: [Number(m.bridgeId)] }).then(function () { m.hits = (Number(m.hits) || 0) + 1; }).catch(function () {});
         $('memoryTitleView').textContent = isShared ? '查看共用记忆' : (m.locked ? '查看只读记忆' : '编辑记忆');
         $('memoryMetaView').textContent = [isShared ? '共用记忆 · 只读' : (m.source ? '来源：' + sourceLabel(m.source) : ''), m.locked ? (isShared ? '' : '旧版只读') : '', '更新于 ' + whenExact(m.updatedAt)].filter(Boolean).join(' · ');
         $('memTitle').value = m.title || '';
@@ -2421,6 +2441,7 @@
         canvas: null, ctx: null, stage: null, w: 0, h: 0, dpr: 1, raf: 0,
         stars: [], starLayer: null, glowCache: {}, nodes: [], pointer: { x: 0, y: 0, tx: 0, ty: 0 },
         camera: { zoom: 1, x: 0, y: 0 }, drag: { active: false, moved: false, x: 0, y: 0 }, suppressClick: false,
+        freqRings: [],
         hover: null, meteor: null, nextMeteor: 0, observer: null, bound: false,
       };
       var STAR_COLORS = ['#73e7ff', '#8ba7ff', '#c59bff', '#65ffd4', '#ffc878', '#ff9dce', '#91dbff', '#a6ffdf'];
@@ -2471,6 +2492,12 @@
       function renderStarmapOverlay(data) {
         $('starmapStats').innerHTML = starmapStatsHtml(data);
         $('starmapCmdStats').innerHTML = starmapStatsHtml(data);
+        var freq = data.freqCounts || { hot: 0, warm: 0, cold: 0 };
+        $('starmapFreqLegend').hidden = !(freq.hot + freq.warm + freq.cold);
+        $('starmapFreqLegend').innerHTML =
+          '<span class="starmap-freq-item"><i style="background:#ffd479"></i>热 <b>' + num(freq.hot) + '</b></span>' +
+          '<span class="starmap-freq-item"><i style="background:#73e7ff"></i>温 <b>' + num(freq.warm) + '</b></span>' +
+          '<span class="starmap-freq-item"><i style="background:#6b7f99"></i>冷 <b>' + num(freq.cold) + '</b></span>';
         $('starmapRecent').innerHTML = starmapRecentHtml(data);
         $('starmapTimeline').innerHTML = starmapTimelineHtml(data);
         $('starmapTimelineMeta').textContent = (data.timeline || []).length + ' 个活跃日 · ' + ((data.timeline || []).reduce(function (n, d) { return n + d.count; }, 0)) + ' 个节点';
@@ -2493,6 +2520,13 @@
             runSearch();
           });
         });
+      }
+      function memoryHeat(row) {
+        var hits = Number(row.hits) || 0;
+        var age = Date.now() - (Number(row.updatedAt || row.createdAt) || 0);
+        if (hits >= 1 || age <= 3 * 86400000) return 'hot';
+        if (age <= 45 * 86400000) return 'warm';
+        return 'cold';
       }
       function buildStarmapData(status, workspaces, recent, bridge, bridgeMemory) {
         var map = {};
@@ -2520,41 +2554,38 @@
         var categories = [
           { key: 'cat-workspace', name: '工作区星群', type: 'category', color: '#73e7ff', layer: 'L1', parent: 'core' },
           { key: 'cat-files', name: '文件星云', type: 'category', color: '#8ba7ff', layer: 'L2', parent: 'core' },
-          { key: 'cat-memory', name: '记忆星云', type: 'category', color: '#c59bff', layer: 'L3', parent: 'core' },
           { key: 'cat-bridge', name: '互通桥', type: 'category', color: '#65ffd4', layer: 'L4', parent: 'core' },
         ];
         var files = (recent.rows || []).slice(0, 40).map(function (row, index) {
           return Object.assign({}, row, { key: 'file:' + row.path, type: 'file', name: row.name || basename(row.path), path: row.path, color: '#8ba7ff', parent: 'cat-files', day: starDayKey(row.mtime), mtime: row.mtime, order: index });
         });
         var memRows = (bridgeMemory && bridgeMemory.rows) || [];
-        var kindCount = {};
-        memRows.forEach(function (row) { var k = row.kind || '记忆'; kindCount[k] = (kindCount[k] || 0) + 1; });
-        var topKinds = Object.keys(kindCount).sort(function (a, b) { return kindCount[b] - kindCount[a]; }).slice(0, 6);
-        var kindNames = { video: '视频星云', persona: '人设星', identity: '身份星', preference: '偏好星', 'town-policy': '小镇规则', '身份': '身份星', '经历': '经历星' };
-        var subcats = topKinds.map(function (kind, index) {
-          return { key: 'sub:' + kind, name: kindNames[kind] || kind, type: 'category', color: ['#65ffd4', '#c59bff', '#91dbff', '#ff9dce', '#ffd479', '#8ba7ff'][index % 6], parent: 'cat-memory', layer: 'L3', sub: true };
+        var kindColor = { video: '#65ffd4', persona: '#c59bff', '身份': '#91dbff', preference: '#ff9dce', 'town-policy': '#ffd479', '身份与长期约定': '#ffd479', '经历': '#ffb082', '人物': '#b8a1ff', '人物标签': '#b8a1ff', '素材路径': '#8ba7ff' };
+        var freqColor = { hot: '#ffcf6b', warm: '#73e7ff', cold: '#6f8fae' };
+        // Frequency ranks: real click counts dominate, recency breaks ties.
+        // With no click history this still gives a real hot/warm/cold gradient.
+        var ranked = memRows.map(function (row, index) {
+          return { row: row, index: index, hits: Number(row.hits) || 0, updated: Number(row.updatedAt || row.createdAt) || 0 };
+        }).sort(function (a, b) { return (b.hits - a.hits) || (b.updated - a.updated); });
+        var layerMap = {};
+        ranked.forEach(function (item, index) {
+          var ratio = ranked.length ? index / ranked.length : 1;
+          layerMap[item.row.id] = ratio < 0.14 ? 'hot' : ratio < 0.46 ? 'warm' : 'cold';
         });
-        // Keep only real memory kinds. No padded/fake clusters: an empty Hub
-        // should show a smaller constellation, not invented stars.
-        var memories = memRows.slice(0, 200).map(function (row, index) {
+        var memories = memRows.map(function (row, index) {
           var kind = row.kind || '记忆';
-          var parent = topKinds.indexOf(kind) >= 0 ? ('sub:' + kind) : 'cat-memory';
-          var sub = subcats.find(function (s) { return s.key === parent; }) || null;
-          return Object.assign({}, row, { key: 'mem:' + (row.id || index), type: 'memory', name: row.title || row.kind || ('记忆 ' + row.id), kind: kind, color: sub ? sub.color : '#c59bff', parent: parent, day: starDayKey(row.updatedAt || row.createdAt), mtime: row.updatedAt || row.createdAt, order: index });
+          var freq = layerMap[row.id] || 'cold';
+          var color = freqColor[freq] || kindColor[kind] || '#8ba7ff';
+          return Object.assign({}, row, {
+            key: 'mem:' + (row.id || index), type: 'memory', name: row.title || row.kind || ('记忆 ' + row.id), kind: kind,
+            color: color, parent: 'freq-' + freq, freq: freq, hits: Number(row.hits) || 0,
+            day: starDayKey(row.updatedAt || row.createdAt), mtime: row.updatedAt || row.createdAt, order: index,
+          });
         });
-        var clusterUse = {};
-        memories.forEach(function (mem) {
-          if ((clusterUse[mem.parent] || 0) >= 12) {
-            var target = subcats.slice().sort(function (a, b) { return (clusterUse[a.key] || 0) - (clusterUse[b.key] || 0); })[0];
-            if (target) { mem.parent = target.key; mem.color = target.color; }
-          }
-          clusterUse[mem.parent] = (clusterUse[mem.parent] || 0) + 1;
-        });
+        var freqCounts = { hot: 0, warm: 0, cold: 0 };
+        memories.forEach(function (m) { freqCounts[m.freq]++; });
         var galaxyNodes = [];
-        for (var ci = 0; ci < Math.max(categories.length, subcats.length); ci++) {
-          if (categories[ci]) galaxyNodes.push(categories[ci]);
-          if (subcats[ci]) galaxyNodes.push(subcats[ci]);
-        }
+        categories.forEach(function (category) { galaxyNodes.push(category); });
         wsNodes.forEach(function (ws) { galaxyNodes.push(Object.assign({}, ws, { key: 'ws:' + ws.path, type: 'workspace', parent: 'cat-workspace', day: '' })); });
         files.forEach(function (f) {
           var owner = wsNodes.find(function (w) { return f.path && String(f.path).toLowerCase().startsWith(String(w.path).toLowerCase()); });
@@ -2584,6 +2615,7 @@
         return {
           status: status, workspaces: workspaces, recent: recent, bridge: bridge,
           bridgeMemories: memories, memoryTotal: (bridge && bridge.memory && bridge.memory.entries) || memories.length,
+          freqCounts: freqCounts,
           nodes: wsNodes, categories: categories,
           galaxyNodes: galaxyNodes, timeline: timeline,
         };
@@ -2596,7 +2628,7 @@
           api('/api/status').catch(function () { return {}; }),
           api('/api/workspaces').catch(function () { return { rows: [] }; }),
           api('/api/recent?limit=40').catch(function () { return { rows: [] }; }),
-          api('/api/bridge/recall?limit=200').catch(function () { return { rows: [] }; }),
+          api('/api/bridge/recall?limit=1000').catch(function () { return { rows: [] }; }),
         ]).then(function (results) {
           var bridge = { workspaces: [], memory: (results[3] && results[3].memory) || {} };
           var data = buildStarmapData(results[0], results[1], results[2], bridge, results[3]);
@@ -2815,15 +2847,15 @@
         var groups = { category: [], workspace: [], file: [], memory: [] };
         nodes.forEach(function (n) { if (groups[n.type]) groups[n.type].push(n); });
         var specs = compact ? {
-          category: { radius: w * 0.235, ry: 0.78, start: -Math.PI / 2, r: 7.5 },
-          workspace: { radius: w * 0.37, ry: 0.74, start: -Math.PI / 2 + 0.55, r: 6.5 },
-          file: { radius: w * 0.44, ry: 0.6, start: -Math.PI / 2 - 0.9, r: 2.7 },
-          memory: { radius: w * 0.38, ry: 0.62, start: -Math.PI / 2 + 0.2, r: 2.2 },
+          category: { radius: Math.min(w, h) * 0.32, ry: 0.78, start: -Math.PI / 2, r: 7.5 },
+          workspace: { radius: Math.min(w, h) * 0.40, ry: 0.74, start: -Math.PI / 2 + 0.55, r: 6.5 },
+          file: { radius: Math.min(w, h) * 0.47, ry: 0.6, start: -Math.PI / 2 - 0.9, r: 2.7 },
+          memory: { radius: Math.min(w, h) * 0.38, ry: 0.62, start: -Math.PI / 2 + 0.2, r: 2.2 },
         } : {
-          category: { radius: Math.min(w * 0.18, 235), ry: 0.72, start: -Math.PI / 2, r: 8 },
-          workspace: { radius: Math.min(w * 0.31, 390), ry: 0.64, start: -Math.PI / 2 + 0.55, r: 6.5 },
-          file: { radius: Math.min(w * 0.41, 560), ry: 0.58, start: -Math.PI / 2 - 0.9, r: 2.7 },
-          memory: { radius: Math.min(w * 0.34, 470), ry: 0.6, start: -Math.PI / 2 + 0.2, r: 2.5 },
+          category: { radius: Math.min(w, h) * 0.32, ry: 0.72, start: -Math.PI / 2, r: 8 },
+          workspace: { radius: Math.min(w, h) * 0.40, ry: 0.64, start: -Math.PI / 2 + 0.55, r: 6.5 },
+          file: { radius: Math.min(w, h) * 0.47, ry: 0.58, start: -Math.PI / 2 - 0.9, r: 2.7 },
+          memory: { radius: Math.min(w, h) * 0.34, ry: 0.6, start: -Math.PI / 2 + 0.2, r: 2.5 },
         };
         var out = [];
         Object.keys(groups).forEach(function (type) {
@@ -2850,22 +2882,39 @@
         });
         var posByKey = {};
         out.forEach(function (n) { posByKey[n.key] = n; });
-        var memoryNodes = groups.memory.slice(0, compact ? 28 : 200);
-        var clusterTotal = {};
-        memoryNodes.forEach(function (n) { clusterTotal[n.parent] = (clusterTotal[n.parent] || 0) + 1; });
-        var clusterSeen = {};
         out = out.filter(function (n) { return n.type !== 'memory'; });
-        memoryNodes.forEach(function (node) {
-          var parent = posByKey[node.parent] || posByKey['cat-memory'];
-          if (!parent) return;
-          var idx = clusterSeen[node.parent] = (clusterSeen[node.parent] || 0) + 1;
-          var total = Math.max(1, clusterTotal[node.parent] || 1);
-          var angle = parent.angle + (idx / total - .5) * 2.4 + (idx % 2 ? .08 : -.06);
-          var dist = (compact ? 30 : 42) + (idx % 4) * (compact ? 13 : 18) + Math.floor(idx / 4) * (compact ? 8 : 10);
+        var minSide = Math.min(w, h);
+        var ringSpecs = [
+          { key: 'freq-hot', radius: minSide * (compact ? .15 : .12), ry: .78, color: '#ffd479', label: '热记忆' },
+          { key: 'freq-warm', radius: minSide * (compact ? .25 : .21), ry: .72, color: '#73e7ff', label: '温记忆' },
+          { key: 'freq-cold', radius: minSide * (compact ? .35 : .30), ry: .66, color: '#6b7f99', label: '冷记忆' },
+        ];
+        starmap.freqRings = [];
+        ringSpecs.forEach(function (spec, layerIndex) {
+          var layerNode = posByKey[spec.key];
+          var count = 0;
+          var angle = -Math.PI / 2 + layerIndex * 2.2;
+          if (layerNode) {
+            layerNode.x = cx + Math.cos(angle) * spec.radius;
+            layerNode.y = cy + Math.sin(angle) * spec.radius * spec.ry;
+            layerNode.r = 6;
+            layerNode.angle = angle;
+            layerNode.ringLabel = spec.label;
+          }
+          starmap.freqRings.push({ radius: spec.radius, ry: spec.ry, color: spec.color, label: spec.label, count: 0, nodeKey: spec.key });
+        });
+        groups.memory.forEach(function (node) {
+          var freq = node.freq || 'cold';
+          var ring = starmap.freqRings[freq === 'hot' ? 0 : freq === 'warm' ? 1 : 2];
+          if (!ring) return;
+          var idx = ring.count++;
+          var angle = -Math.PI / 2 + ((idx + 0.5) / Math.max(1, groups.memory.filter(function (m) { return (m.freq || 'cold') === freq; }).length)) * Math.PI * 2;
+          var radiusOffset = (idx % 3) * (compact ? 5 : 8);
+          var rr = compact ? (freq === 'hot' ? 3 : freq === 'warm' ? 2.4 : 1.9) : (freq === 'hot' ? 4.2 : freq === 'warm' ? 3 : 2.2);
           out.push(Object.assign({}, node, {
-            x: parent.x + Math.cos(angle) * dist,
-            y: parent.y + Math.sin(angle) * dist * 0.8,
-            r: 2.5,
+            x: cx + Math.cos(angle) * (ring.radius + radiusOffset),
+            y: cy + Math.sin(angle) * (ring.radius + radiusOffset) * ring.ry,
+            r: rr,
             angle: angle,
             phase: idx * 1.7,
           }));
@@ -2952,7 +3001,8 @@
           tip.hidden = false;
           tip.style.left = Math.round(screen.x) + 'px';
           tip.style.top = Math.round(screen.y - (hover.r + 8) * starmap.camera.zoom) + 'px';
-          tip.textContent = hover.name + (hover.type === 'workspace' ? (hover.count ? ' · ' + num(hover.count) + ' 文件' : ' · 候选区') : '');
+          tip.textContent = hover.name + (hover.type === 'workspace' ? (hover.count ? ' · ' + num(hover.count) + ' 文件' : ' · 候选区') : '') +
+            (hover.type === 'memory' ? ' · ' + (hover.freq === 'hot' ? '热' : hover.freq === 'warm' ? '温' : '冷') + '记忆' + (hover.hits ? ' · 调用 ' + hover.hits + ' 次' : '') : '');
         } else {
           starmap.canvas.style.cursor = 'grab';
           tip.hidden = true;
@@ -2980,12 +3030,13 @@
         }
       }
       function showStarMemory(node) {
+        if (node.id) post('/api/bridge/touch', { ids: [Number(node.id)] }).then(function () { node.hits = (Number(node.hits) || 0) + 1; }).catch(function () {});
         var el = $('starmapSpotlight');
         el.hidden = false;
-        el.innerHTML = '<div class="sp-kicker">MEMORY STAR · ' + esc(node.kind || '记忆') + '</div>' +
+        el.innerHTML = '<div class="sp-kicker">MEMORY STAR · ' + esc(node.kind || '记忆') + ' · ' + (node.freq === 'hot' ? '热记忆' : node.freq === 'warm' ? '温记忆' : '冷记忆') + '</div>' +
           '<h3>' + esc(node.name) + '</h3>' +
           '<div class="sp-path" style="max-height:180px;overflow:auto;color:#b9d2e7">' + esc(String(node.content || '这条记忆没有正文').slice(0, 900)) + '</div>' +
-          '<div class="sp-meta"><span>' + esc(node.updatedISO || node.createdISO || '') + '</span><span>' + esc(node.origin || '') + '</span><span>#' + esc(node.id || '') + '</span></div>' +
+          '<div class="sp-meta"><span>' + esc(node.updatedISO || node.createdISO || '') + '</span><span>' + esc(node.origin || '') + '</span><span>调用 ' + esc(node.hits || 0) + ' 次</span><span>#' + esc(node.id || '') + '</span></div>' +
           '<div class="sp-actions"><button class="btn small" type="button" data-star-memory="' + esc(node.name) + '">去记忆区</button></div>';
         var go = el.querySelector('[data-star-memory]');
         if (go) go.addEventListener('click', function () {
@@ -3060,6 +3111,25 @@
         var lineAlpha = state.starmapDay ? 0.035 : 0.08;
         ctx.save();
         starmapApplyCamera(ctx);
+        var freqRings = starmap.freqRings || [];
+        var maxRing = freqRings.length ? freqRings[freqRings.length - 1].radius : Math.min(w, h) * 0.3;
+        if (maxRing) {
+          for (var arm = 0; arm < 3; arm++) {
+            ctx.beginPath();
+            for (var step = 0; step <= 72; step++) {
+              var tr = step / 72;
+              var ra = maxRing * (0.10 + tr * 1.02);
+              var aa = arm * (Math.PI * 2 / 3) + tr * 3.35;
+              var xx = cx + Math.cos(aa) * ra;
+              var yy = cy + Math.sin(aa) * ra * 0.7;
+              if (step === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+            }
+            ctx.strokeStyle = arm === 0 ? 'rgba(255,207,107,.055)' : arm === 1 ? 'rgba(115,231,255,.045)' : 'rgba(111,143,174,.05)';
+            ctx.lineWidth = 13;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
+        }
         // halo / orbit
         var haloSize = Math.min(w, h) * 0.8;
         ctx.globalAlpha = 0.32;
@@ -3070,9 +3140,24 @@
           ctx.strokeStyle = 'rgba(104,180,255,' + (0.07 - ring * 0.012).toFixed(3) + ')'; ctx.lineWidth = 0.65; ctx.setLineDash([1, 6]); ctx.stroke();
         }
         ctx.setLineDash([]);
+        (starmap.freqRings || []).forEach(function (ring) {
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, ring.radius, ring.radius * ring.ry, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = ring.color + '12';
+          ctx.lineWidth = 18;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, ring.radius, ring.radius * ring.ry, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = ring.color + '48';
+          ctx.lineWidth = 0.8;
+          ctx.setLineDash([2, 7]);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
         // connections: flat translucent strokes are much cheaper than a fresh
         // gradient per node and avoid visible banding during animation.
         nodes.forEach(function (n) {
+          if (n.type === 'memory') return;
           if (n.type === 'category' && !n.parent) return;
           if (n.parent === 'core') return;
           var parent = pos[n.parent] || { x: cx, y: cy };
@@ -3102,6 +3187,9 @@
             var hovered = starmap.hover === node;
             var dim = state.starmapDay && node.day && node.day !== state.starmapDay;
             var alpha = dim ? 0.16 : 1;
+            if (type === 'memory') {
+              alpha *= node.freq === 'hot' ? 1 : node.freq === 'warm' ? 0.82 : 0.55;
+            }
             ctx.globalAlpha = alpha;
             if (type === 'file' || type === 'memory') {
               var gs = glowSprite(node.color);

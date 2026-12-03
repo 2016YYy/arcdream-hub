@@ -495,6 +495,11 @@ const SCHEMA_SQL = `
   );
   CREATE VIRTUAL TABLE IF NOT EXISTS thread_messages_fts USING fts5(content, role, tokenize='unicode61');
   CREATE INDEX IF NOT EXISTS idx_thread_workspace ON thread_messages(workspace, at);
+  CREATE TABLE IF NOT EXISTS memory_touch (
+    memoryId INTEGER PRIMARY KEY,
+    hits INTEGER NOT NULL DEFAULT 0,
+    lastHitAt INTEGER NOT NULL
+  );
 `
 function quarantineUnreadableDatabase() {
   try {
@@ -1235,9 +1240,29 @@ function bridgeMapMemory(row) {
     createdISO: isoShanghai(Number(row.created_at) || 0), updatedISO: isoShanghai(Number(row.updated_at) || 0),
   }
 }
+function bridgeTouch(ids = []) {
+  const list = (Array.isArray(ids) ? ids : [ids]).map((id) => Number(id)).filter((id) => id > 0).slice(0, 500)
+  if (!list.length) return { error: '没有记忆 id' }
+  const now = Date.now()
+  try {
+    const stmt = db.prepare('INSERT INTO memory_touch(memoryId,hits,lastHitAt) VALUES (?,1,?) ON CONFLICT(memoryId) DO UPDATE SET hits=hits+1,lastHitAt=excluded.lastHitAt')
+    for (const id of list) stmt.run(id, now)
+    return { ok: true, touched: list.length }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function bridgeTouchMap(ids = []) {
+  const list = (Array.isArray(ids) ? ids : []).map((id) => Number(id)).filter((id) => id > 0).slice(0, 500)
+  const out = {}
+  if (!list.length) return out
+  try {
+    const rows = db.prepare(`SELECT memoryId,hits,lastHitAt FROM memory_touch WHERE memoryId IN (${list.map(() => '?').join(',')})`).all(...list)
+    rows.forEach((row) => { out[row.memoryId] = { hits: Number(row.hits) || 0, lastHitAt: Number(row.lastHitAt) || 0 } })
+  } catch {}
+  return out
+}
 function bridgeRecall({ q = '', date = '', limit = 20, includeQQ = false } = {}) {
   return withBridgeMemory((mdb) => {
-    const lim = Math.max(1, Math.min(200, Number(limit) || 20))
+    const lim = Math.max(1, Math.min(1000, Number(limit) || 20))
     const originFilter = includeQQ ? '' : " AND COALESCE(origin,'video') NOT IN ('qq','qq-history')"
     let rows
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
@@ -2919,8 +2944,20 @@ const server = http.createServer(async (req, res) => {
           limit: url.searchParams.get('limit') || 20,
           includeQQ: url.searchParams.get('includeQQ') === '1',
         })
+        const touches = bridgeTouchMap(rows.map((row) => row.id))
+        rows.forEach((row) => {
+          const touch = touches[row.id] || {}
+          row.hits = touch.hits || 0
+          row.lastHitAt = touch.lastHitAt || 0
+        })
         return json(res, 200, { ok: true, rows, memory: bridgeMemoryStatus() })
       } catch (error) { return fail(res, 503, '共用记忆不可用：' + fmtError(error)) }
+    }
+    if (p === '/api/bridge/touch' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = bridgeTouch(body.ids)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
     }
     if (p === '/api/bridge/import-memory' && req.method === 'POST') {
       const body = await readJsonBody(req, res)
