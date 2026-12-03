@@ -11,7 +11,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\XINHU ��������.lnk'); $s.TargetPath='%~dp0������������.cmd'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%SystemRoot%\System32\shell32.dll,13'; $s.Description='XINHU �������� v0.9.24'; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\XINHU ��������.lnk'); $s.TargetPath='%~dp0������������.cmd'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%SystemRoot%\System32\shell32.dll,13'; $s.Description='XINHU �������� v1.0.1'; $s.Save()"
 if errorlevel 1 (
   echo.
   echo   ���������ݷ�ʽʧ�ܡ�

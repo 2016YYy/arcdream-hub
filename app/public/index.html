@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XINHU 数字中枢 v0.9.24</title>
-  <meta name="description" content="XINHU 数字中枢 v0.9.24 · 文件、工作区、记忆与整理 · www.xinhuwangluo.com">
-  <!-- XINHU Digital Hub v0.9.24 · www.xinhuwangluo.com -->
+  <title>XINHU 数字中枢 v1.0.1</title>
+  <meta name="description" content="XINHU 数字中枢 v1.0.1 · 文件、工作区、记忆、整理、星云首页与单线程聊天 · www.xinhuwangluo.com">
+  <!-- XINHU Digital Hub v1.0.1 · www.xinhuwangluo.com -->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
     :root {
@@ -499,6 +499,80 @@
     @media (prefers-reduced-motion: reduce) {
       .starmap-aurora, .pulse-dot, .starmap-live .pulse-dot { animation: none; }
     }
+    /* ── 单线程聊天 ───────────────────────────────────────────────────── */
+    .chat-shell {
+      display: grid; grid-template-columns: 232px minmax(0, 1fr);
+      height: calc(100vh - 158px); min-height: 560px;
+      border: 1px solid rgba(112, 226, 255, .16); border-radius: 20px;
+      background: radial-gradient(ellipse 70% 60% at 52% 30%, rgba(27, 86, 160, .16), transparent 70%), #040b16;
+      box-shadow: 0 20px 70px rgba(0, 0, 0, .28); overflow: hidden;
+    }
+    .chat-rail {
+      padding: 20px 14px; border-right: 1px solid rgba(112, 226, 255, .1);
+      background: linear-gradient(180deg, rgba(7, 21, 38, .9), rgba(4, 12, 23, .8));
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .chat-fish { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 10px; border-bottom: 1px solid rgba(112, 226, 255, .1); }
+    .chat-avatar {
+      width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; font-size: 25px;
+      background: radial-gradient(circle at 30% 25%, rgba(150, 245, 255, .95), rgba(78, 147, 255, .75));
+      box-shadow: 0 0 28px rgba(112, 226, 255, .28); margin-bottom: 8px;
+    }
+    .chat-fish b { color: #edfcff; font-size: 13px; }
+    .chat-fish small { color: #607f9c; font-size: 9px; margin-top: 2px; }
+    .chat-rail-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #607f9c; font-size: 9.5px; padding: 7px 8px; border-radius: 7px; background: rgba(112, 226, 255, .035); }
+    .chat-rail-info b { color: #b7d5ea; font-size: 9.5px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-rail-note { color: #59758f; font-size: 9.5px; line-height: 1.7; padding: 4px 2px 8px; }
+    .chat-rail .btn { width: 100%; }
+    .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .chat-main-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid rgba(112, 226, 255, .1); }
+    .chat-main-head b { display: block; color: #edfcff; font-size: 14px; }
+    .chat-main-head span { display: block; color: #6383a0; font-size: 9px; margin-top: 3px; }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+    .chat-empty { margin: auto; text-align: center; color: #617e99; font-size: 11px; line-height: 1.8; padding: 30px; }
+    .chat-empty b { display: block; color: #cbe8f8; font-size: 15px; margin-bottom: 4px; }
+    .chat-msg { display: flex; align-items: flex-start; gap: 8px; max-width: 85%; }
+    .chat-msg.user { align-self: flex-end; flex-direction: row-reverse; }
+    .chat-msg .msg-avatar { flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(112, 226, 255, .1); font-size: 13px; }
+    .chat-msg.user .msg-avatar { background: rgba(177, 140, 255, .16); }
+    .chat-msg .msg-bubble { padding: 9px 12px; border-radius: 11px; border: 1px solid rgba(112, 226, 255, .12); background: rgba(8, 25, 44, .74); color: #cfe6f7; font-size: 11.5px; line-height: 1.72; white-space: pre-wrap; word-break: break-word; }
+    .chat-msg.user .msg-bubble { background: linear-gradient(135deg, rgba(92, 157, 255, .22), rgba(112, 226, 255, .1)); border-color: rgba(112, 226, 255, .22); color: #e7f8ff; }
+    .chat-msg .msg-time { display: block; color: #4e6b85; font-size: 8px; margin-top: 3px; }
+    .chat-msg.error .msg-bubble { border-color: rgba(255, 120, 140, .32); color: #ffb6c2; background: rgba(80, 20, 34, .26); }
+    .chat-typing .msg-bubble { color: #7393ad; }
+    .chat-compose { display: flex; gap: 8px; align-items: flex-end; padding: 12px 16px 4px; border-top: 1px solid rgba(112, 226, 255, .1); }
+    .chat-compose textarea {
+      flex: 1; min-height: 38px; max-height: 130px; resize: none; border: 1px solid rgba(112, 226, 255, .18); border-radius: 10px;
+      background: rgba(3, 12, 23, .78); color: #e6f8ff; padding: 9px 11px; outline: none; font: inherit; font-size: 11.5px; line-height: 1.6;
+    }
+    .chat-compose textarea:focus { border-color: rgba(112, 226, 255, .52); box-shadow: 0 0 0 3px rgba(112, 226, 255, .06); }
+    .chat-compose .btn { height: 38px; min-width: 62px; }
+    .chat-tip { padding: 0 18px 10px; color: #4f6d86; font-size: 8.5px; }
+    .chat-settings { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(1, 5, 11, .76); backdrop-filter: blur(5px); padding: 16px; }
+    .chat-settings-card { width: min(620px, calc(100vw - 24px)); max-height: 90vh; overflow: auto; border: 1px solid rgba(112, 226, 255, .22); border-radius: 16px; background: #071322; box-shadow: 0 30px 100px rgba(0,0,0,.6); padding: 16px; }
+    .chat-settings-card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .chat-settings-card header b { color: #e9fcff; font-size: 15px; }
+    .chat-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .chat-form-grid label { display: flex; flex-direction: column; gap: 4px; color: #7d9bb6; font-size: 9.5px; }
+    .chat-form-grid label.wide { grid-column: 1 / -1; }
+    .chat-form-grid .text-input, .chat-form-grid .select { width: 100%; height: 34px; }
+    .chat-form-grid textarea.text-input { height: auto; min-height: 100px; resize: vertical; padding: 8px; line-height: 1.6; }
+    .chat-settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .chat-settings-actions #chatConfigMsg { color: #7fe3c4; font-size: 10px; }
+    .chat-settings-note { color: #536f89; font-size: 9px; line-height: 1.7; margin: 10px 0 0; }
+    @media (max-width: 820px) {
+      .chat-shell { grid-template-columns: 1fr; height: auto; min-height: calc(100vh - 160px); }
+      .chat-rail { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid rgba(112,226,255,.1); padding: 10px 12px; }
+      .chat-fish { flex-direction: row; text-align: left; border: 0; gap: 8px; padding: 0; flex: 1 1 100%; }
+      .chat-avatar { width: 36px; height: 36px; font-size: 18px; margin: 0; }
+      .chat-rail-info { flex: 0 0 46%; }
+      .chat-rail-note { display: none; }
+      .chat-rail .btn { width: auto; flex: 1; }
+      .chat-main { min-height: 560px; }
+      .chat-messages { padding: 13px; }
+      .chat-msg { max-width: 92%; }
+      .chat-form-grid { grid-template-columns: 1fr; }
+    }
     @media (max-width: 1180px) {
       .sm-brand { min-width: 160px; }
       .sm-brand small { display: none; }
@@ -573,7 +647,7 @@
     <div class="brand">
       <div class="logo" aria-hidden="true">XH</div>
       <div>
-        <h1>XINHU 数字中枢 <span class="ver">v0.9.24</span></h1>
+        <h1>XINHU 数字中枢 <span class="ver">v1.0.1</span></h1>
         <p>文件 · 工作区 · 记忆 · 整理　|　本地优先，独立运行</p>
       </div>
     </div>
@@ -583,6 +657,7 @@
   </div>
   <nav class="nav" id="nav" aria-label="主导航">
     <button data-view="starmap" class="active" type="button">✦ 星图 <span class="mini">NEXUS</span></button>
+    <button data-view="chat" type="button">💬 单线程 <span class="mini">CHAT</span></button>
     <button data-view="files" type="button">⌕ 文件搜索 <span class="mini">FILES</span></button>
     <button data-view="memory" type="button">◈ 记忆区 <span class="mini">MEMORY</span></button>
     <button data-view="workspaces" type="button">▦ 工作区 <span class="mini">SPACES</span></button>
@@ -613,6 +688,7 @@
           </div>
           <div class="starmap-menu" id="starmapMenuPanel" hidden>
             <button type="button" id="starmapMotion">⏸ 暂停动画</button>
+            <button type="button" data-starmap-view="chat">💬 单线程聊天</button>
             <button type="button" data-starmap-view="files">⌕ 文件搜索</button>
             <button type="button" data-starmap-view="memory">◈ 记忆区</button>
             <button type="button" data-starmap-view="workspaces">▦ 工作区</button>
@@ -633,6 +709,56 @@
         <div class="starmap-spotlight" id="starmapSpotlight" hidden></div>
         <div class="starmap-tooltip" id="starmapTooltip" hidden></div>
         <div class="starmap-hint">滚轮缩放 · 拖动平移 · 点击节点查看</div>
+      </div>
+    </section>
+
+    <section class="view" id="view-chat">
+      <div class="chat-shell">
+        <aside class="chat-rail">
+          <div class="chat-fish">
+            <div class="chat-avatar" id="chatAvatar">🐟</div>
+            <b id="chatNameDisplay">蓝色小肥鱼</b>
+            <small>单线程 · 养鱼聊天</small>
+          </div>
+          <div class="chat-rail-info"><span>工作区</span><b id="chatWorkspaceDisplay">未绑定</b></div>
+          <div class="chat-rail-info"><span>消息</span><b id="chatCount">0</b></div>
+          <div class="chat-rail-note">一个工作区，一条长期会话。适合陪着镇上的鱼慢慢聊。</div>
+          <button class="btn" id="chatSettingsOpen" type="button">⚙ 模型 & 人格</button>
+          <button class="btn" id="chatClear" type="button">清空会话</button>
+        </aside>
+        <section class="chat-main">
+          <header class="chat-main-head">
+            <div><b id="chatHeaderName">蓝色小肥鱼</b><span id="chatModelStatus">模型未配置</span></div>
+            <button class="btn small" id="chatSettingsOpen2" type="button">设置</button>
+          </header>
+          <div class="chat-messages" id="chatMessages"></div>
+          <div class="chat-compose">
+            <textarea id="chatInput" rows="1" placeholder="跟她说点什么…… Enter 发送，Shift+Enter 换行" aria-label="聊天输入"></textarea>
+            <button class="btn primary" id="chatSend" type="button">发送</button>
+          </div>
+          <div class="chat-tip" id="chatTip">单线程模式 · 回复会保存在本机 · 未配置模型时先点「设置」</div>
+        </section>
+      </div>
+
+      <div class="chat-settings" id="chatSettingsPanel" hidden>
+        <div class="chat-settings-card">
+          <header><b>单线程设置</b><button class="btn small" id="chatSettingsClose" type="button">×</button></header>
+          <div class="chat-form-grid">
+            <label>鱼名<input class="text-input" id="chatCfgName" maxlength="60"></label>
+            <label>模型服务<select class="select" id="chatCfgProvider"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="custom">自定义 OpenAI 兼容</option></select></label>
+            <label>Base URL<input class="text-input" id="chatCfgBase" placeholder="https://api.deepseek.com/v1"></label>
+            <label>模型名<input class="text-input" id="chatCfgModel" placeholder="deepseek-chat"></label>
+            <label>API Key<input class="text-input" id="chatCfgKey" type="password" autocomplete="new-password" placeholder="已保存则留空"></label>
+            <label>绑定工作区<select class="select" id="chatCfgWorkspace"></select></label>
+            <label class="wide">人格 / 说话方式<textarea class="text-input" id="chatCfgPersona" rows="5"></textarea></label>
+          </div>
+          <div class="chat-settings-actions">
+            <button class="btn primary" id="chatConfigSave" type="button">保存</button>
+            <button class="btn" id="chatConfigTest" type="button">测试连接</button>
+            <span id="chatConfigMsg"></span>
+          </div>
+          <p class="chat-settings-note">Key 只保存在本机，使用本地密钥加密；不会显示原文，也不会上传。</p>
+        </div>
       </div>
     </section>
 
@@ -777,7 +903,7 @@
   </main>
 
   <footer class="footer">
-    <span>XINHU 数字中枢 v0.9.24 · 本地优先 · 不联网 · 独立版本（不接入 DSH）</span>
+    <span>XINHU 数字中枢 v1.0.1 · 本地优先 · 单线程聊天需自配模型 · 独立版本（不接入 DSH）</span>
     <span>© 2026 XINHU · <a href="https://www.xinhuwangluo.com" target="_blank" rel="noopener">www.xinhuwangluo.com</a></span>
   </footer>
 
@@ -824,7 +950,7 @@
     (function () {
       'use strict';
 
-      var VIEWS = ['starmap', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
+      var VIEWS = ['starmap', 'chat', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
       var state = {
         view: 'starmap',
         q: '', type: '', sort: 'relevance',
@@ -836,8 +962,9 @@
         previewPath: '', previewRow: null, previewSeq: 0,
         memories: [], memorySelected: null, memoryQuery: '', memorySnapshot: null, memoryBusy: false,
         workspaces: [], detected: [], suggestions: null, ops: [],
-        loaded: { starmap: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
+        loaded: { starmap: false, chat: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
         starmap: null, starmapReady: false, starmapHover: null,
+        chat: null, chatSending: false, chatLoaded: false,
         opBusy: false,
         promptResolve: null, confirmResolve: null,
         onboardShown: false, onboardSaving: false, onboardDone: false,
@@ -1081,7 +1208,7 @@
         } else if (state.onboardShown && !state.onboardSaving) {
           showOnboardBanner();
         }
-        document.title = running ? '索引中 · XINHU 数字中枢 v0.9.24' : 'XINHU 数字中枢 v0.9.24';
+        document.title = running ? '索引中 · XINHU 数字中枢 v1.0.1' : 'XINHU 数字中枢 v1.0.1';
         state.fastPolls = running ? Math.max(state.fastPolls, 4) : state.fastPolls;
       }
       function loadStatus() {
@@ -2667,6 +2794,185 @@
         starmap.raf = requestAnimationFrame(drawStarmap);
       }
 
+      // ── 单线程聊天 ──────────────────────────────────────────────────────
+      function chatTime(ms) {
+        var d = new Date(Number(ms) || Date.now());
+        return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+      }
+      function chatMessageHtml(row, extraClass) {
+        var isUser = row.role === 'user';
+        var avatar = isUser ? '我' : '🐟';
+        return '<div class="chat-msg ' + (isUser ? 'user' : 'assistant') + (extraClass ? ' ' + extraClass : '') + '">' +
+          '<div class="msg-avatar">' + avatar + '</div><div class="msg-bubble">' + esc(row.content).replace(/\n/g, '<br>') + '<span class="msg-time">' + esc(chatTime(row.at)) + '</span></div></div>';
+      }
+      function renderChatMessages(messages) {
+        var box = $('chatMessages');
+        if (!box) return;
+        if (!messages || !messages.length) {
+          var cfg = (state.chat && state.chat.config) || {};
+          box.innerHTML = '<div class="chat-empty"><b>' + esc(cfg.name || '蓝色小肥鱼') + '</b>' +
+            (cfg.configured ? '还没聊过。说句话开始这条长期会话吧。' : '模型还没配置。<br>点右上角「设置」，填 API Key 后就能开始。') + '</div>';
+          return;
+        }
+        box.innerHTML = messages.map(function (row) { return chatMessageHtml(row); }).join('');
+        box.scrollTop = box.scrollHeight;
+      }
+      function fillChatForm(config, roots) {
+        var cfg = config || {};
+        $('chatCfgName').value = cfg.name || '蓝色小肥鱼';
+        var providerSelect = $('chatCfgProvider');
+        var providerValue = cfg.provider || 'deepseek';
+        if (!Array.prototype.some.call(providerSelect.options, function (opt) { return opt.value === providerValue; })) {
+          providerSelect.appendChild(new Option(providerValue, providerValue));
+        }
+        providerSelect.value = providerValue;
+        $('chatCfgBase').value = cfg.baseUrl || 'https://api.deepseek.com/v1';
+        $('chatCfgModel').value = cfg.model || 'deepseek-chat';
+        $('chatCfgPersona').value = cfg.persona || '';
+        $('chatCfgKey').value = '';
+        $('chatCfgKey').placeholder = cfg.hasKey ? '已保存，留空不修改' : 'sk-...';
+        var select = $('chatCfgWorkspace');
+        var current = cfg.workspace || '';
+        select.innerHTML = '<option value="">不绑定工作区</option>' + (roots || []).map(function (root) {
+          return '<option value="' + esc(root) + '">' + esc(root) + '</option>';
+        }).join('');
+        select.value = (roots || []).some(function (root) { return String(root).toLowerCase() === String(current).toLowerCase(); }) ? current : '';
+        $('chatNameDisplay').textContent = cfg.name || '蓝色小肥鱼';
+        $('chatHeaderName').textContent = cfg.name || '蓝色小肥鱼';
+        $('chatWorkspaceDisplay').textContent = current ? basename(current) : '未绑定';
+        $('chatWorkspaceDisplay').title = current || '';
+        $('chatModelStatus').textContent = cfg.configured ? ('模型 · ' + (cfg.model || '') + ' · ' + (cfg.provider || '')) : '模型未配置';
+        $('chatTip').textContent = cfg.configured ? '单线程模式 · 一个工作区 · 一条长期会话 · 回复保存在本机' : '单线程模式 · 未配置模型，先点「设置」填 API Key';
+        $('chatCount').textContent = String(((state.chat && state.chat.messages) || []).length);
+      }
+      function loadChat(force) {
+        if (state.chatLoading && !force) return;
+        state.chatLoading = true;
+        return Promise.all([
+          api('/api/chat'),
+          api('/api/workspaces').catch(function () { return { roots: [] }; }),
+        ]).then(function (results) {
+          state.chat = results[0] || { config: {}, messages: [] };
+          state.chatLoaded = true;
+          state.chatLoading = false;
+          var roots = (results[1] && results[1].roots) || [];
+          state.chatRoots = roots;
+          fillChatForm(state.chat.config, roots);
+          renderChatMessages(state.chat.messages);
+        }).catch(function (error) {
+          state.chatLoading = false;
+          $('chatMessages').innerHTML = '<div class="chat-empty">聊天加载失败：' + esc(error.message) + '</div>';
+        });
+      }
+      function openChatSettings() {
+        if (!state.chat) loadChat(true).then(function () { $('chatSettingsPanel').hidden = false; });
+        else {
+          fillChatForm(state.chat.config, state.chatRoots || []);
+          $('chatSettingsPanel').hidden = false;
+        }
+      }
+      function closeChatSettings() { $('chatSettingsPanel').hidden = true; }
+      async function saveChatConfig(silent) {
+        var body = {
+          name: $('chatCfgName').value.trim(),
+          provider: $('chatCfgProvider').value,
+          baseUrl: $('chatCfgBase').value.trim(),
+          model: $('chatCfgModel').value.trim(),
+          persona: $('chatCfgPersona').value.trim(),
+          workspace: $('chatCfgWorkspace').value,
+        };
+        var key = $('chatCfgKey').value.trim();
+        if (key) body.key = key;
+        $('chatConfigMsg').textContent = '保存中…';
+        try {
+          var result = await post('/api/chat/config', body);
+          state.chat = state.chat || { messages: [] };
+          state.chat.config = result.config;
+          fillChatForm(result.config, state.chatRoots || []);
+          $('chatConfigMsg').textContent = '已保存';
+          return result.config;
+        } catch (error) {
+          $('chatConfigMsg').textContent = '保存失败：' + error.message;
+          throw error;
+        }
+      }
+      async function testChatModel() {
+        $('chatConfigMsg').textContent = '测试中…';
+        try {
+          await saveChatConfig(true);
+          var result = await post('/api/chat/test', {});
+          $('chatConfigMsg').textContent = '连接成功：' + (result.reply || '可以');
+          $('chatModelStatus').textContent = '模型 · ' + (state.chat.config.model || '') + ' · 已连接';
+        } catch (error) {
+          $('chatConfigMsg').textContent = '连接失败：' + error.message;
+        }
+      }
+      async function clearChatMessages() {
+        if (!confirm('清空这条单线程会话？消息会从本机删除。')) return;
+        try { await post('/api/chat/clear', {}); await loadChat(true); toast('已清空会话'); } catch (error) { toast(error.message); }
+      }
+      async function sendChatMessage() {
+        if (state.chatSending) return;
+        var input = $('chatInput');
+        var text = input.value.trim();
+        if (!text) return;
+        if (!state.chat || !state.chat.config || !state.chat.config.configured) {
+          toast('先配置模型 API Key');
+          openChatSettings();
+          return;
+        }
+        state.chatSending = true;
+        input.value = '';
+        input.style.height = 'auto';
+        var box = $('chatMessages');
+        if (box.querySelector('.chat-empty')) box.innerHTML = '';
+        box.insertAdjacentHTML('beforeend', chatMessageHtml({ role: 'user', content: text, at: Date.now() }));
+        box.insertAdjacentHTML('beforeend', '<div class="chat-msg assistant chat-typing"><div class="msg-avatar">🐟</div><div class="msg-bubble">正在想…</div></div>');
+        box.scrollTop = box.scrollHeight;
+        $('chatSend').disabled = true;
+        try {
+          var result = await post('/api/chat/send', { message: text });
+          var typing = box.querySelector('.chat-typing');
+          if (typing) typing.remove();
+          if (result.assistant) box.insertAdjacentHTML('beforeend', chatMessageHtml(result.assistant));
+          box.scrollTop = box.scrollHeight;
+          state.chat.messages = (state.chat.messages || []).concat([result.user, result.assistant].filter(Boolean));
+          $('chatCount').textContent = String(state.chat.messages.length);
+        } catch (error) {
+          var typing2 = box.querySelector('.chat-typing');
+          if (typing2) typing2.remove();
+          box.insertAdjacentHTML('beforeend', chatMessageHtml({ role: 'assistant', content: '没发出去：' + error.message, at: Date.now() }, 'error'));
+          box.scrollTop = box.scrollHeight;
+        } finally {
+          state.chatSending = false;
+          $('chatSend').disabled = false;
+          input.focus();
+        }
+      }
+      function wireChat() {
+        $('chatSettingsOpen').addEventListener('click', openChatSettings);
+        $('chatSettingsOpen2').addEventListener('click', openChatSettings);
+        $('chatSettingsClose').addEventListener('click', closeChatSettings);
+        $('chatSettingsPanel').addEventListener('click', function (e) { if (e.target === this) closeChatSettings(); });
+        $('chatConfigSave').addEventListener('click', function () { saveChatConfig().catch(function () { }); });
+        $('chatConfigTest').addEventListener('click', testChatModel);
+        $('chatClear').addEventListener('click', clearChatMessages);
+        $('chatSend').addEventListener('click', sendChatMessage);
+        $('chatInput').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+        });
+        $('chatInput').addEventListener('input', function () {
+          this.style.height = 'auto';
+          this.style.height = Math.min(130, this.scrollHeight) + 'px';
+        });
+        $('chatCfgProvider').addEventListener('change', function () {
+          var map = { deepseek: ['https://api.deepseek.com/v1', 'deepseek-chat'], openai: ['https://api.openai.com/v1', 'gpt-4o-mini'], custom: ['', ''] };
+          var vals = map[this.value] || map.custom;
+          if (!$('chatCfgBase').value || Object.values(map).some(function (v) { return v[0] === $('chatCfgBase').value; })) $('chatCfgBase').value = vals[0];
+          if (!$('chatCfgModel').value || Object.values(map).some(function (v) { return v[1] === $('chatCfgModel').value; })) $('chatCfgModel').value = vals[1];
+        });
+      }
+
       // ── 弧梦互通桥 ──────────────────────────────────────────────────────
       function bridgeAge(ms) {
         var age = Number(ms) ? (Date.now() - Number(ms)) / 86400000 : 9999;
@@ -2795,6 +3101,7 @@
       }
       function loadViewData(name) {
         if (name === 'starmap') loadStarmap();
+        else if (name === 'chat') loadChat();
         else if (name === 'files') refreshFiles();
         else if (name === 'memory') loadMemories();
         else if (name === 'workspaces') loadWorkspaces().then(function () { return loadDetected(); });
@@ -2982,6 +3289,7 @@
         $('addWorkspace').addEventListener('click', addWorkspace);
         $('refreshOrganize').addEventListener('click', refreshOrganize);
 
+        $('starmapRefresh') && $('starmapRefresh').addEventListener('click', function () { loadStarmap(true); });
         $('starmapLive').addEventListener('click', function () { loadStarmap(true); });
         $('starmapFullscreen').addEventListener('click', function () {
           var stage = $('starmapStage');
@@ -3041,6 +3349,7 @@
         });
         $('bridgeMemoryDate').addEventListener('change', loadBridge);
         $('bridgeRememberBtn').addEventListener('click', bridgeRemember);
+        wireChat();
 
         $('onboardStart').addEventListener('click', onboardStart);
         $('onboardSkip').addEventListener('click', onboardSkip);

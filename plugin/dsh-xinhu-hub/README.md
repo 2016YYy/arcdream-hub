@@ -2,7 +2,7 @@
 
 安装这个插件后：
 
-- 自动把内置的 **XINHU 数字中枢 v0.9.24** 部署到本机（默认 `%USERPROFILE%\.dsh\xinhu-hub`）
+- 自动把内置的 **XINHU 数字中枢 v1.0.1** 部署到本机（默认 `%USERPROFILE%\.dsh\xinhu-hub`）
 - 自动启动 Hub（`http://127.0.0.1:4787`），默认首页就是星图
 - 自动完成首次引导（不自动扫盘），星图直接可见
 - 直接提供互通桥工具：
@@ -21,7 +21,7 @@
 
 ## 安装
 
-插件包：`dsh-xinhu-hub-0.1.1.zip`（GitHub Release `v0.9.24` 附件）。
+插件包：`dsh-xinhu-hub-1.0.1.zip`（GitHub Release `v1.0.1` 附件）。
 
 1. 解压到一个目录
 2. 在 DSH 插件管理里安装这个目录（或 `plugin_manager install_bundle` 指向目录）
@@ -64,5 +64,5 @@
 
 ## 版本
 
-- 插件 v0.1.1
-- 内置 Hub v0.9.24
+- 插件 v1.0.1
+- 内置 Hub v1.0.1

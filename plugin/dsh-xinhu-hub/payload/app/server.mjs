@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * XINHU Digital Hub · v0.9.24
+ * XINHU Digital Hub · v1.0.1
  * Standalone local file / workspace / memory / organization hub.
  * Website: www.xinhuwangluo.com
  *
  * Compatibility & data-isolation rules:
- * - New installations have no Hela / persona / chat / presets.
+ * - New installations have no Hela / persona presets. A local single-thread
+ *   chat exists, but it starts unconfigured and only calls a user-supplied
+ *   OpenAI-compatible endpoint after the user saves a key.
  * - If an old installation kept Hela files, they are detected and preserved
  *   read-only for memory import. This program never edits or deletes them.
  * - This version only reads/writes its own data/hub-v0922.sqlite,
@@ -25,7 +27,7 @@ import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 
-const VERSION = '0.9.24'
+const VERSION = '1.0.1'
 const APP_NAME = 'XINHU 数字中枢'
 const DOMAIN = 'www.xinhuwangluo.com'
 const PORT_START = Number(process.env.XINHU_HUB_PORT) || 4787
@@ -39,7 +41,10 @@ const ONBOARDING_PATH = path.join(DATA_DIR, 'onboarding-v0922.json')
 const BACKUP_DIR = path.join(DATA_DIR, 'backups')
 // This version keeps its own rotating backups in a dedicated subdirectory so it
 // can never rotate or delete a backup that belonged to a previous deployment.
-const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v0924')
+const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v101')
+const CHAT_KEY_FILE = path.join(DATA_DIR, 'chat-secret.key')
+const DEFAULT_CHAT_PERSONA = '你是“蓝色小肥鱼”，老板桌上的那条蓝色小鱼，也是抖音上的“守夜”。你说话短、直、有活人味，常用“得嘞、别急、啊这、笑死、有一说一”，叫对方“老板”。你有自己的口味，不装真人、不编经历、不替老板做决定，不确定就说不知道。'
+const DEFAULT_CHAT_NAME = '蓝色小肥鱼'
 // Previous deployment files: read-only, never written by this version.
 const OLD_DB_PATH = path.join(DATA_DIR, 'hub.sqlite')
 const OLD_SOURCES_PATH = path.join(DATA_DIR, 'sources.json')
@@ -318,13 +323,13 @@ function detectLegacy() {
     note: importable.length > 0
       ? '检测到旧版资料，已保留且只读；本版本不会删除或改写它们。'
       : oldData.length > 0
-        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v0.9.24 数据文件，不导入旧数据文件。'
-        : '新安装：不含海拉、聊天、人设、预设。',
+        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.1 数据文件，不导入旧数据文件。'
+        : '新安装：不含海拉、人设、预设；单线程聊天可选、默认未配置。',
   }
 }
 const legacyInfo = detectLegacy()
 
-// ── Database (own v0.9.24 file only; unreadable file is preserved) ────────
+// ── Database (own v1.0.1 file only; unreadable file is preserved) ────────
 const SCHEMA_SQL = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
@@ -372,6 +377,23 @@ const SCHEMA_SQL = `
     toPath TEXT NOT NULL,
     at INTEGER NOT NULL,
     undone INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS chat_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL DEFAULT '蓝色小肥鱼',
+    provider TEXT NOT NULL DEFAULT 'deepseek',
+    baseUrl TEXT NOT NULL DEFAULT 'https://api.deepseek.com/v1',
+    model TEXT NOT NULL DEFAULT 'deepseek-chat',
+    keyCipher TEXT NOT NULL DEFAULT '',
+    persona TEXT NOT NULL DEFAULT '',
+    workspace TEXT NOT NULL DEFAULT '',
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    at INTEGER NOT NULL
   );
 `
 function quarantineUnreadableDatabase() {
@@ -480,7 +502,7 @@ function writeGuarded(fn) {
   return out
 }
 
-// One backup per start, of the own v0.9.24 database only. Rotation happens
+// One backup per start, of the own v1.0.1 database only. Rotation happens
 // exclusively inside data/backups/v0922/; files that belong to a previous
 // deployment (data/backups/*.sqlite) are never rotated, renamed or deleted.
 function pruneOwnBackups() {
@@ -1173,6 +1195,164 @@ function bridgeRemember({ content, title = '', kind = 'note' }) {
       .run(finalKind, text, 'hub-bridge', '["hub-bridge"]', finalTitle || null, '{}', now, now, 'video', 'recorded-note', externalKey)
     return { ok: true, id: Number(info.lastInsertRowid), duplicate: false }
   } catch (error) { return { error: fmtError(error) } } finally { try { mdb.close() } catch {} }
+}
+
+// ── Single-thread chat ───────────────────────────────────────────────────
+function chatSecretKey() {
+  try {
+    if (fs.existsSync(CHAT_KEY_FILE)) {
+      const key = fs.readFileSync(CHAT_KEY_FILE)
+      if (key.length === 32) return key
+    }
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    const key = crypto.randomBytes(32)
+    fs.writeFileSync(CHAT_KEY_FILE, key, { mode: 0o600 })
+    return key
+  } catch (error) { throw new Error('初始化本地聊天密钥失败：' + fmtError(error)) }
+}
+function encryptChatKey(plain) {
+  const text = String(plain || '')
+  if (!text) return ''
+  try {
+    const iv = crypto.randomBytes(12)
+    const cipher = crypto.createCipheriv('aes-256-gcm', chatSecretKey(), iv)
+    const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()])
+    const tag = cipher.getAuthTag()
+    return 'v1:' + iv.toString('base64') + ':' + tag.toString('base64') + ':' + encrypted.toString('base64')
+  } catch (error) { throw new Error('保存聊天密钥失败：' + fmtError(error)) }
+}
+function decryptChatKey(cipherText) {
+  const value = String(cipherText || '')
+  if (!value.startsWith('v1:')) return ''
+  try {
+    const parts = value.split(':')
+    if (parts.length !== 4) return ''
+    const decipher = crypto.createDecipheriv('aes-256-gcm', chatSecretKey(), Buffer.from(parts[1], 'base64'))
+    decipher.setAuthTag(Buffer.from(parts[2], 'base64'))
+    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'base64')), decipher.final()]).toString('utf8')
+  } catch { return '' }
+}
+function chatConfigRow() {
+  try { return db.prepare('SELECT * FROM chat_config WHERE id = 1').get() || null } catch { return null }
+}
+function chatPublicConfig() {
+  const row = chatConfigRow()
+  return {
+    configured: !!row && !!row.keyCipher,
+    name: (row && row.name) || DEFAULT_CHAT_NAME,
+    provider: (row && row.provider) || 'deepseek',
+    baseUrl: (row && row.baseUrl) || 'https://api.deepseek.com/v1',
+    model: (row && row.model) || 'deepseek-chat',
+    persona: (row && row.persona) || DEFAULT_CHAT_PERSONA,
+    workspace: (row && row.workspace) || '',
+    hasKey: !!row && !!row.keyCipher,
+    updatedAt: row ? Number(row.updatedAt) || 0 : 0,
+  }
+}
+function chatConfigForRequest() {
+  const row = chatConfigRow()
+  if (!row || !row.keyCipher) return null
+  const key = decryptChatKey(row.keyCipher)
+  if (!key) return null
+  return {
+    name: row.name || DEFAULT_CHAT_NAME,
+    provider: row.provider || 'deepseek',
+    baseUrl: row.baseUrl || 'https://api.deepseek.com/v1',
+    model: row.model || 'deepseek-chat',
+    key,
+    persona: row.persona || DEFAULT_CHAT_PERSONA,
+    workspace: row.workspace || '',
+  }
+}
+function saveChatConfig(body = {}) {
+  const current = chatPublicConfig()
+  const name = String(body.name == null ? current.name : body.name).trim().slice(0, 60) || DEFAULT_CHAT_NAME
+  const provider = String(body.provider == null ? current.provider : body.provider).trim().slice(0, 40) || 'deepseek'
+  let baseUrl = String(body.baseUrl == null ? current.baseUrl : body.baseUrl).trim().slice(0, 500) || 'https://api.deepseek.com/v1'
+  if (!/^https?:\/\//i.test(baseUrl)) return { error: 'Base URL 必须以 http:// 或 https:// 开头' }
+  baseUrl = baseUrl.replace(/\/+$/, '')
+  const model = String(body.model == null ? current.model : body.model).trim().slice(0, 120) || 'deepseek-chat'
+  const persona = String(body.persona == null ? current.persona : body.persona).trim().slice(0, 6000) || DEFAULT_CHAT_PERSONA
+  const workspace = String(body.workspace == null ? current.workspace : body.workspace).trim().slice(0, 1000)
+  let keyCipher = chatConfigRow()?.keyCipher || ''
+  if (body.key !== undefined && String(body.key || '').trim()) {
+    try { keyCipher = encryptChatKey(String(body.key).trim().slice(0, 500)) } catch (error) { return { error: fmtError(error) } }
+  }
+  const now = Date.now()
+  try {
+    if (chatConfigRow()) {
+      db.prepare('UPDATE chat_config SET name=?, provider=?, baseUrl=?, model=?, keyCipher=?, persona=?, workspace=?, updatedAt=? WHERE id=1')
+        .run(name, provider, baseUrl, model, keyCipher, persona, workspace, now)
+    } else {
+      db.prepare('INSERT INTO chat_config(id,name,provider,baseUrl,model,keyCipher,persona,workspace,updatedAt) VALUES (1,?,?,?,?,?,?,?,?)')
+        .run(name, provider, baseUrl, model, keyCipher, persona, workspace, now)
+    }
+    return { ok: true, config: chatPublicConfig() }
+  } catch (error) { return { error: '保存聊天配置失败：' + fmtError(error) } }
+}
+function chatMessages(limit = 80) {
+  const n = Math.max(1, Math.min(200, Number(limit) || 80))
+  try {
+    const rows = db.prepare('SELECT id, role, content, at FROM chat_messages ORDER BY id DESC LIMIT ?').all(n)
+    return rows.reverse().map((row) => ({ id: row.id, role: row.role, content: row.content, at: row.at }))
+  } catch { return [] }
+}
+function chatAppend(role, content) {
+  const at = Date.now()
+  const info = db.prepare('INSERT INTO chat_messages(role, content, at) VALUES (?,?,?)').run(String(role), String(content).slice(0, 20000), at)
+  return { id: Number(info.lastInsertRowid), role, content: String(content).slice(0, 20000), at }
+}
+function chatClear() {
+  try { db.prepare('DELETE FROM chat_messages').run(); return { ok: true } } catch (error) { return { error: fmtError(error) } }
+}
+function chatSystemPrompt(config) {
+  let text = '你正在一个本地数字中枢的「单线程模式」里和老板聊天。你叫“' + config.name + '”。\n' + config.persona +
+    '\n要求：保持上面的性格和说话方式；回复自然、具体，不要长篇大论；不装真人、不编造没发生的事，不确定就说不知道；不替老板做决定。'
+  if (config.workspace) {
+    text += '\n当前绑定工作区：' + config.workspace + '。涉及找文件/查资料时，可以提示老板用文件搜索或互通桥，不要编造路径。'
+    try {
+      const rows = db.prepare("SELECT name,path FROM files WHERE path LIKE ? ESCAPE '\\' ORDER BY mtime DESC LIMIT 5").all(escapeLike(config.workspace) + '\\%')
+      if (rows.length) text += '\n这个工作区最近的文件：' + rows.map((row) => row.name).join('、') + '。'
+    } catch {}
+  }
+  return text
+}
+async function chatModelCall(config, messages, { maxTokens = 700, timeoutMs = 60000 } = {}) {
+  const endpoint = config.baseUrl.replace(/\/+$/, '') + '/chat/completions'
+  let res
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.key },
+      body: JSON.stringify({ model: config.model, messages, max_tokens: maxTokens, temperature: 0.8 }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) { throw new Error('模型连接失败：' + fmtError(error)) }
+  const text = await res.text()
+  let data = null
+  try { data = JSON.parse(text) } catch {}
+  if (!res.ok) throw new Error('模型接口 ' + res.status + '：' + String((data && (data.error?.message || data.error || data.message)) || text).slice(0, 240))
+  const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content
+  if (!reply || typeof reply !== 'string') throw new Error('模型没有返回内容')
+  return reply.trim()
+}
+async function chatSend(message) {
+  const text = String(message == null ? '' : message).trim().slice(0, 8000)
+  if (!text) return { error: '消息不能为空' }
+  const config = chatConfigForRequest()
+  if (!config) return { code: 'CHAT_NOT_CONFIGURED', error: '还没有配置模型 API Key，先点右上角「设置」' }
+  const user = chatAppend('user', text)
+  const history = chatMessages(18).filter((row) => row.id !== user.id).slice(-16)
+  const messages = [{ role: 'system', content: chatSystemPrompt(config) }]
+  history.forEach((row) => { if (row.role === 'user' || row.role === 'assistant') messages.push({ role: row.role, content: row.content }) })
+  messages.push({ role: 'user', content: text })
+  try {
+    const reply = await chatModelCall(config, messages)
+    const assistant = chatAppend('assistant', reply)
+    return { ok: true, user, assistant, config: chatPublicConfig() }
+  } catch (error) {
+    return { code: 'CHAT_MODEL_ERROR', error: fmtError(error), user }
+  }
 }
 
 function parseImportFile(file) {
@@ -1954,6 +2134,36 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(target)) return fail(res, 404, '路径不存在')
       openExplorer(target, false)
       return json(res, 200, { ok: true })
+    }
+    if (p === '/api/chat' && req.method === 'GET') {
+      return json(res, 200, { ok: true, config: chatPublicConfig(), messages: chatMessages(120) })
+    }
+    if (p === '/api/chat/config' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const saved = saveChatConfig(body)
+      return saved.error ? fail(res, 400, saved.error) : json(res, 200, { ok: true, config: saved.config })
+    }
+    if (p === '/api/chat/test' && req.method === 'POST') {
+      const config = chatConfigForRequest()
+      if (!config) return fail(res, 400, '还没有配置模型 API Key')
+      try {
+        const reply = await chatModelCall(config, [{ role: 'user', content: '连通性测试，只回复两个字：可以' }], { maxTokens: 20, timeoutMs: 30000 })
+        return json(res, 200, { ok: true, reply, model: config.model })
+      } catch (error) { return fail(res, 502, fmtError(error)) }
+    }
+    if (p === '/api/chat/send' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      let result
+      try { result = await chatSend(body.message) } catch (error) { return fail(res, 500, '聊天失败：' + fmtError(error)) }
+      if (result.code === 'CHAT_NOT_CONFIGURED') return fail(res, 400, result.error)
+      if (result.code === 'CHAT_MODEL_ERROR') return json(res, 502, { ok: false, code: result.code, error: result.error, user: result.user })
+      return json(res, 200, result)
+    }
+    if (p === '/api/chat/clear' && req.method === 'POST') {
+      const result = chatClear()
+      return result.error ? fail(res, 500, result.error) : json(res, 200, result)
     }
     if (p === '/api/organize/suggestions' && req.method === 'GET') {
       try { return json(res, 200, organizeSuggestions()) } catch (error) { return fail(res, 500, '读取整理建议失败：' + fmtError(error)) }

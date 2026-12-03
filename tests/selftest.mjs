@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * XINHU 数字中枢 v0.9.24 · 离线自检脚本（零第三方依赖）
+ * XINHU 数字中枢 v1.0.1 · 离线自检脚本（零第三方依赖）
  *
  * 设计原则：不碰真实工作区。
- * - 把整个包复制到临时目录（默认 %TEMP%\xinhu-selftest-*），只在副本里启动服务；
+ * - 把整个包复制到临时目录（默认 %TEMP%\xinhu-selftest\hub-selftest-*），只在副本里启动服务；
  * - 服务端口从 4822 起找空闲端口，仅监听 127.0.0.1；
  * - 测试夹具都建在临时目录里，并把副本的 data/sources-v0922.json 预置成夹具路径，
- *   因此不会去索引 默认工作区、桌面、文档、下载；
+ *   因此不会去索引 项目目录、桌面、文档、下载；
  * - 旧部署兼容场景使用另一份临时副本和假的海拉资料，逐文件做 sha256 前后对比；
  * - 打包检查只在临时目录里生成候选 zip，不覆盖正式发布包。
  *
@@ -31,8 +31,8 @@ import { spawn, spawnSync } from 'node:child_process'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PKG_ROOT = path.resolve(__dirname, '..')
-const PKG_NAME = 'XINHU-Hub-0.9.24'
-const VERSION = '0.9.24'
+const PKG_NAME = 'XINHU-Hub-1.0.1'
+const VERSION = '1.0.1'
 const MAGIC = 'XINHU-SELFTEST-MAGIC-0922'
 const REPORT_NAME = 'selftest-report.txt'
 
@@ -628,7 +628,7 @@ async function main() {
 }
 
 function resolveBaseDir() {
-  const candidates = [opts.base, process.env.XINHU_SELFTEST_BASE, os.tmpdir()]
+  const candidates = [opts.base, process.env.XINHU_SELFTEST_BASE, '', os.tmpdir()]
   for (const candidate of candidates) {
     if (!candidate) continue
     try {
@@ -736,7 +736,7 @@ async function runFreshScenario() {
 
   await t('启动日志显示纯净核心版', async () => {
     const text = readLogTail(fresh.logPath)
-    assert(/XINHU 数字中枢 v0\.9\.24/.test(text), '启动日志缺少版本横幅')
+    assert(/XINHU 数字中枢 v1\.0\.1/.test(text), '启动日志缺少版本横幅')
     assert(text.includes('纯净核心版'), '纯净新安装不应显示兼容模式')
     return '版本横幅 + 纯净核心版'
   })
@@ -758,7 +758,7 @@ async function runFreshScenario() {
     assert(isolation.database === 'hub-v0922.sqlite', `isolation.database=${isolation.database}`)
     assert(isolation.sources === 'sources-v0922.json', `isolation.sources=${isolation.sources}`)
     assert(isolation.onboarding === 'onboarding-v0922.json', `isolation.onboarding=${isolation.onboarding}`)
-    assert(isolation.backupDir === 'backups/v0924', `isolation.backupDir=${isolation.backupDir}`)
+    assert(isolation.backupDir === 'backups/v101', `isolation.backupDir=${isolation.backupDir}`)
     return `roots=${s.roots.length} · data 在副本内`
   })
   await t('GET / 返回单页界面', async () => {
@@ -1157,7 +1157,7 @@ async function runFreshScenario() {
 // 引导默认根：分两段验证，全程不碰真实磁盘。
 // 1) 全新安装启动时 roots 为空，未确认引导前不自动选根、不扫描；
 // 2) 用 XINHU_HUB_ROOTS 把默认根指到临时目录，端到端跑“跳过向导（用默认根）”：
-//    跳过会写入默认根并开始索引；真实机器上这段默认根包含 默认工作区 等目录。
+//    跳过会写入默认根并开始索引；真实机器上这段默认根包含 项目目录 等目录。
 async function runDefaultRootsSection() {
   section('引导默认根与跳过向导')
   const copyDefaults = path.join(TEMP_ROOT, 'defaults', PKG_NAME)
@@ -1292,7 +1292,7 @@ async function runLegacyScenario() {
     assert(fs.existsSync(path.join(copyLegacy, 'data', 'hub-v0922.sqlite')), '未生成独立的新数据库')
     const isolation = s.isolation || {}
     assert(isolation.database === 'hub-v0922.sqlite', `isolation.database=${isolation.database}`)
-    assert(isolation.backupDir === 'backups/v0924', `isolation.backupDir=${isolation.backupDir}`)
+    assert(isolation.backupDir === 'backups/v101', `isolation.backupDir=${isolation.backupDir}`)
     return '新配置独立、旧文件不动'
   })
   await t('导入旧资料为只读记忆', async () => {
@@ -1356,7 +1356,7 @@ async function runLegacyScenario() {
       assert(fs.existsSync(path.join(copyLegacy, rel)), `旧备份被删除了：${rel}`)
       assert(sha256File(path.join(copyLegacy, rel)) === legacyHashes[rel], `旧备份被改写：${rel}`)
     }
-    const ownBackupDir = path.join(copyLegacy, 'data', 'backups', 'v0924')
+    const ownBackupDir = path.join(copyLegacy, 'data', 'backups', 'v101')
     await waitFor(() => {
       try { return fs.readdirSync(ownBackupDir).some((name) => name.endsWith('.sqlite')) } catch { return false }
     }, { timeout: 15000, interval: 200, label: '新版自己的数据库备份生成' })
@@ -1364,7 +1364,7 @@ async function runLegacyScenario() {
       assert(sha256File(path.join(copyLegacy, rel)) === legacyHashes[rel], `轮换时改动了旧备份：${rel}`)
     }
     const ownBackups = fs.readdirSync(ownBackupDir).filter((name) => name.endsWith('.sqlite'))
-    assert(ownBackups.every((name) => name.startsWith('hub-before-0.9.24-')), '新版备份文件名不在独立命名空间')
+    assert(ownBackups.every((name) => name.startsWith('hub-before-1.0.1-')), '新版备份文件名不在独立命名空间')
     return `旧备份 ${oldBackups.length} 个全部保留 · 新备份 ${ownBackups.length} 个`
   })
   await t('第二次启动后旧资料仍零改动', async () => {

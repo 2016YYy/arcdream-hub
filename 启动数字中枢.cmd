@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-title XINHU �������� v0.9.24
+title XINHU �������� v1.0.1
 
 where node >nul 2>nul
 if errorlevel 1 (
@@ -35,7 +35,7 @@ if not exist "app\server.mjs" (
 
 set NODE_NO_WARNINGS=1
 echo.
-echo   XINHU �������� v0.9.24
+echo   XINHU �������� v1.0.1
 echo   www.xinhuwangluo.com
 echo.
 echo   ������������������Զ��򿪡���

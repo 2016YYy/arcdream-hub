@@ -1,14 +1,14 @@
-# XINHU Digital Hub v0.9.24 - release package builder.
+# XINHU Digital Hub v1.0.1 - release package builder.
 # ASCII-only on purpose: Windows PowerShell 5.1 reads .ps1 files with the
 # system ANSI codepage, so non-ASCII source text could be garbled.
 #
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1 -OutputPath C:\somewhere\XINHU-Hub-0.9.24.zip
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1 -OutputPath C:\somewhere\XINHU-Hub-1.0.1.zip
 #
 # Defaults:
 #   package root = parent directory of tests\
-#   output       = <parent of package root>\XINHU-Hub-0.9.24.zip
+#   output       = <parent of package root>\XINHU-Hub-1.0.1.zip
 #
 # Excluded from the release zip:
 #   data\ (runtime index / memory), node_modules\, VCS dirs, build/cache dirs,
@@ -43,8 +43,8 @@ $pkg = Get-Content -LiteralPath $pkgJsonPath -Raw -Encoding UTF8 | ConvertFrom-J
 if ($null -eq $pkg.version) {
   throw "package.json has no version field"
 }
-if ($pkg.version -ne '0.9.24') {
-  throw "Unexpected package version '$($pkg.version)'; expected 0.9.24"
+if ($pkg.version -ne '1.0.1') {
+  throw "Unexpected package version '$($pkg.version)'; expected 1.0.1"
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
