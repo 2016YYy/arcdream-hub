@@ -1237,7 +1237,7 @@ function bridgeMapMemory(row) {
 }
 function bridgeRecall({ q = '', date = '', limit = 20, includeQQ = false } = {}) {
   return withBridgeMemory((mdb) => {
-    const lim = Math.max(1, Math.min(50, Number(limit) || 20))
+    const lim = Math.max(1, Math.min(200, Number(limit) || 20))
     const originFilter = includeQQ ? '' : " AND COALESCE(origin,'video') NOT IN ('qq','qq-history')"
     let rows
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {

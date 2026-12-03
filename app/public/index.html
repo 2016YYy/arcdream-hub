@@ -816,7 +816,7 @@
 
         <div class="starmap-spotlight" id="starmapSpotlight" hidden></div>
         <div class="starmap-tooltip" id="starmapTooltip" hidden></div>
-        <div class="starmap-hint">滚轮缩放 · 拖动平移 · 点击节点查看</div>
+        <div class="starmap-hint">滚轮缩放 · 拖动平移 · 双击复位 · 点击节点查看</div>
       </div>
     </section>
 
@@ -1047,6 +1047,7 @@
             <button class="btn primary" id="saveMemory" type="button">保存</button>
             <button class="btn danger" id="deleteMemory" type="button" hidden>删除</button>
             <button class="btn" id="copyMemory" type="button" hidden>复制为新记忆</button>
+            <button class="btn" id="importSharedMemory" type="button" hidden>收进记忆区</button>
             <span class="meta" id="memoryCount">0 字</span>
             <span class="meta" id="memoryStatus"></span>
           </div>
@@ -1221,6 +1222,12 @@
         if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
         if (diff < 86400000 * 8) return Math.floor(diff / 86400000) + ' 天前';
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      function whenExact(ms) {
+        var t = Number(ms) || 0;
+        if (!t) return '—';
+        var d = new Date(t);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
       }
       function basename(p) { var s = String(p || ''); var i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/')); return i >= 0 ? s.slice(i + 1) : s; }
       function dirname(p) { var s = String(p || ''); var i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/')); return i > 0 ? s.slice(0, i) : s; }
@@ -1968,7 +1975,7 @@
       // ── Memory ──────────────────────────────────────────────────────────
       function legacyAvailable() { return !!(state.status && state.status.legacy && state.status.legacy.found); }
       function sourceLabel(source) {
-        var map = { manual: '手动', import: '导入', 'legacy-hela': '旧版只读', legacy: '旧版只读' };
+        var map = { manual: '手动', import: '导入', 'legacy-hela': '旧版只读', legacy: '旧版只读', 'bridge-shared': '共用记忆' };
         return map[source] || source || '记忆';
       }
       function memoryRowHtml(m, i) {
@@ -1980,15 +1987,35 @@
           '<h4>' + esc(m.title || '未命名记忆') + '</h4>' +
           '<p>' + esc((m.content || '').replace(/\s+/g, ' ').slice(0, 90)) + '</p>' +
           '<div class="tags">' + extras.join('') + '</div>' +
-          '<div class="memory-time">' + when(m.updatedAt) + (m.sourcePath ? ' · ' + esc(shortPath(m.sourcePath, 34)) : '') + '</div></div>';
+          '<div class="memory-time">' + whenExact(m.updatedAt) + (m.sourcePath ? ' · ' + esc(shortPath(m.sourcePath, 34)) : '') + '</div></div>';
       }
       function loadMemories() {
         state.loaded.memory = true;
         $('memoryMeta').textContent = '加载中…';
-        return api('/api/memory?limit=100&q=' + encodeURIComponent(state.memoryQuery)).then(function (res) {
-          state.memories = res.rows || [];
-          var total = Number(res.total || state.memories.length);
-          $('memoryMeta').textContent = state.memoryQuery ? (state.memories.length + ' / ' + total + ' 条 · 搜索') : (total + ' 条');
+        return Promise.all([
+          api('/api/memory?limit=100&q=' + encodeURIComponent(state.memoryQuery)).catch(function () { return { rows: [], total: 0 }; }),
+          api('/api/bridge/recall?limit=200&q=' + encodeURIComponent(state.memoryQuery)).catch(function () { return { rows: [], memory: {} }; }),
+        ]).then(function (results) {
+          var local = (results[0] && results[0].rows) || [];
+          var localTotal = Number((results[0] && results[0].total) || local.length);
+          var bridgeRows = ((results[1] && results[1].rows) || []).map(function (row) {
+            var title = row.title || row.kind || ('共用记忆 #' + row.id);
+            return {
+              id: 'bridge-' + row.id, bridgeId: row.id, title: title,
+              content: row.content || '', tags: [row.kind, row.origin].filter(Boolean).join(','),
+              source: 'bridge-shared', sourcePath: 'shared.sqlite#' + row.id, locked: true,
+              createdAt: row.createdAt || 0, updatedAt: row.updatedAt || row.createdAt || 0,
+              kind: row.kind || '记忆',
+            };
+          });
+          var localKeys = {};
+          local.forEach(function (m) { localKeys[String(m.sourcePath || '')] = true; });
+          bridgeRows = bridgeRows.filter(function (m) { return !localKeys[m.sourcePath]; });
+          state.memories = local.concat(bridgeRows);
+          var total = localTotal + bridgeRows.length;
+          $('memoryMeta').textContent = state.memoryQuery
+            ? (state.memories.length + ' / ' + total + ' 条 · 搜索（本地 ' + local.length + ' · 共用 ' + bridgeRows.length + '）')
+            : ('本地 ' + localTotal + ' 条 · 共用记忆 ' + bridgeRows.length + ' 条');
           if (!state.memories.length) {
             if (state.memoryQuery) {
               $('memoryList').innerHTML = emptyHtml('◈', '没有匹配的记忆。', [{ act: 'clear-memory-search', label: '清空搜索' }]);
@@ -2052,6 +2079,7 @@
         setMemoryLocked(false);
         $('deleteMemory').hidden = true;
         $('copyMemory').hidden = true;
+        $('importSharedMemory').hidden = true;
         updateMemoryEditorState();
         highlightMemoryRow(null);
         try { $('memTitle').focus(); } catch (e) { }
@@ -2061,14 +2089,17 @@
         if (!m) return;
         state.memorySelected = m;
         state.memorySnapshot = { title: m.title || '', tags: m.tags || '', content: m.content || '' };
-        $('memoryTitleView').textContent = m.locked ? '查看只读记忆' : '编辑记忆';
-        $('memoryMetaView').textContent = [m.source ? '来源：' + sourceLabel(m.source) : '', m.locked ? '旧版只读' : '', '更新于 ' + when(m.updatedAt)].filter(Boolean).join(' · ');
+        var isShared = m.source === 'bridge-shared';
+        $('memoryTitleView').textContent = isShared ? '查看共用记忆' : (m.locked ? '查看只读记忆' : '编辑记忆');
+        $('memoryMetaView').textContent = [isShared ? '共用记忆 · 只读' : (m.source ? '来源：' + sourceLabel(m.source) : ''), m.locked ? (isShared ? '' : '旧版只读') : '', '更新于 ' + whenExact(m.updatedAt)].filter(Boolean).join(' · ');
         $('memTitle').value = m.title || '';
         $('memTags').value = m.tags || '';
         $('memContent').value = m.content || '';
         setMemoryLocked(!!m.locked);
         $('deleteMemory').hidden = !!m.locked;
-        $('copyMemory').hidden = !m.locked;
+        $('copyMemory').hidden = !m.locked || isShared;
+        $('importSharedMemory').hidden = !isShared;
+        $('memoryLockNote').textContent = isShared ? '这是共用记忆库里的条目，只读；点“收进记忆区”复制一份到本地记忆区。' : '旧版资料导入的记忆为只读，不能修改或删除；可以点“复制为新记忆”另存一份再编辑。';
         updateMemoryEditorState();
         highlightMemoryRow(index);
       }
@@ -2143,9 +2174,21 @@
         setMemoryLocked(false);
         $('deleteMemory').hidden = true;
         $('copyMemory').hidden = true;
+        $('importSharedMemory').hidden = true;
         updateMemoryEditorState();
         highlightMemoryRow(null);
         try { $('memTitle').focus(); } catch (e) { }
+      }
+      function importSharedMemory() {
+        var m = state.memorySelected;
+        if (!m || m.source !== 'bridge-shared' || !m.bridgeId) return;
+        $('importSharedMemory').disabled = true;
+        post('/api/bridge/import-memory', { ids: [m.bridgeId] }).then(function (res) {
+          var added = Number(res && res.added || 0);
+          toast(added ? '已收进记忆区' : '记忆区里已经有这一条');
+          return loadMemories();
+        }).catch(function (e) { toast(e.message, 'error'); })
+          .then(function () { $('importSharedMemory').disabled = false; refreshStatus(); });
       }
       function importMemory() {
         askPrompt('导入记忆', '支持 .md / .txt / .json / .jsonl 文件或整个目录；单文件不超过 2 MB，一次最多 300 个文件。\n路径必须在已索引的工作区内。', '').then(function (target) {
@@ -2377,6 +2420,7 @@
       var starmap = {
         canvas: null, ctx: null, stage: null, w: 0, h: 0, dpr: 1, raf: 0,
         stars: [], starLayer: null, glowCache: {}, nodes: [], pointer: { x: 0, y: 0, tx: 0, ty: 0 },
+        camera: { zoom: 1, x: 0, y: 0 }, drag: { active: false, moved: false, x: 0, y: 0 }, suppressClick: false,
         hover: null, meteor: null, nextMeteor: 0, observer: null, bound: false,
       };
       var STAR_COLORS = ['#73e7ff', '#8ba7ff', '#c59bff', '#65ffd4', '#ffc878', '#ff9dce', '#91dbff', '#a6ffdf'];
@@ -2429,7 +2473,7 @@
         $('starmapCmdStats').innerHTML = starmapStatsHtml(data);
         $('starmapRecent').innerHTML = starmapRecentHtml(data);
         $('starmapTimeline').innerHTML = starmapTimelineHtml(data);
-        $('starmapTimelineMeta').textContent = '近 7 天 · ' + ((data.timeline || []).reduce(function (n, d) { return n + d.count; }, 0)) + ' 个活跃节点';
+        $('starmapTimelineMeta').textContent = (data.timeline || []).length + ' 个活跃日 · ' + ((data.timeline || []).reduce(function (n, d) { return n + d.count; }, 0)) + ' 个节点';
         var status = data.status || {};
         $('starmapLiveText').textContent = status.ok ? ('中枢在线 · v' + (status.version || '') + ' · ' + (status.uptimeSec || 0) + 's') : '等待中枢';
         $('starmapTimeline').querySelectorAll('[data-star-day]').forEach(function (btn) {
@@ -2492,7 +2536,7 @@
         });
         // Keep only real memory kinds. No padded/fake clusters: an empty Hub
         // should show a smaller constellation, not invented stars.
-        var memories = memRows.slice(0, 60).map(function (row, index) {
+        var memories = memRows.slice(0, 200).map(function (row, index) {
           var kind = row.kind || '记忆';
           var parent = topKinds.indexOf(kind) >= 0 ? ('sub:' + kind) : 'cat-memory';
           var sub = subcats.find(function (s) { return s.key === parent; }) || null;
@@ -2525,10 +2569,17 @@
           dayMap[n.day]++;
         });
         var timeline = [];
-        for (var i = 6; i >= 0; i--) {
-          var d = new Date(Date.now() + 8 * 3600000 - i * 86400000);
-          var date = d.toISOString().slice(0, 10);
-          timeline.push({ date: date, label: date.slice(5).replace('-', '.'), count: dayMap[date] || 0 });
+        var activeDates = Object.keys(dayMap).sort();
+        if (activeDates.length) {
+          activeDates.forEach(function (date) {
+            timeline.push({ date: date, label: date.slice(5).replace('-', '.'), count: dayMap[date] });
+          });
+        } else {
+          for (var i = 6; i >= 0; i--) {
+            var d = new Date(Date.now() + 8 * 3600000 - i * 86400000);
+            var date = d.toISOString().slice(0, 10);
+            timeline.push({ date: date, label: date.slice(5).replace('-', '.'), count: 0 });
+          }
         }
         return {
           status: status, workspaces: workspaces, recent: recent, bridge: bridge,
@@ -2545,7 +2596,7 @@
           api('/api/status').catch(function () { return {}; }),
           api('/api/workspaces').catch(function () { return { rows: [] }; }),
           api('/api/recent?limit=40').catch(function () { return { rows: [] }; }),
-          api('/api/bridge/recall?limit=50').catch(function () { return { rows: [] }; }),
+          api('/api/bridge/recall?limit=200').catch(function () { return { rows: [] }; }),
         ]).then(function (results) {
           var bridge = { workspaces: [], memory: (results[3] && results[3].memory) || {} };
           var data = buildStarmapData(results[0], results[1], results[2], bridge, results[3]);
@@ -2639,9 +2690,17 @@
         }
         starmap.pointer.tx = 0; starmap.pointer.ty = 0;
         starmap.canvas.addEventListener('pointermove', onStarmapPointerMove);
+        starmap.canvas.addEventListener('pointerdown', onStarmapPointerDown);
+        starmap.canvas.addEventListener('pointerup', onStarmapPointerUp);
+        starmap.canvas.addEventListener('pointercancel', onStarmapPointerUp);
         starmap.canvas.addEventListener('pointerleave', function () {
           starmap.pointer.tx = 0; starmap.pointer.ty = 0; starmap.hover = null;
+          starmap.drag.active = false;
           $('starmapTooltip').hidden = true; starmap.canvas.style.cursor = 'crosshair';
+        });
+        starmap.canvas.addEventListener('wheel', onStarmapWheel, { passive: false });
+        starmap.canvas.addEventListener('dblclick', function () {
+          starmap.camera.zoom = 1; starmap.camera.x = 0; starmap.camera.y = 0;
         });
         starmap.canvas.addEventListener('click', onStarmapClick);
         if (window.ResizeObserver) {
@@ -2791,7 +2850,7 @@
         });
         var posByKey = {};
         out.forEach(function (n) { posByKey[n.key] = n; });
-        var memoryNodes = groups.memory.slice(0, compact ? 10 : 60);
+        var memoryNodes = groups.memory.slice(0, compact ? 28 : 200);
         var clusterTotal = {};
         memoryNodes.forEach(function (n) { clusterTotal[n.parent] = (clusterTotal[n.parent] || 0) + 1; });
         var clusterSeen = {};
@@ -2813,38 +2872,101 @@
         });
         return out;
       }
+      function starmapApplyCamera(ctx) {
+        var c = starmap.camera;
+        ctx.translate(starmap.w / 2 + c.x, starmap.h / 2 + c.y);
+        ctx.scale(c.zoom, c.zoom);
+        ctx.translate(-starmap.w / 2, -starmap.h / 2);
+      }
+      function starmapWorldFromScreen(x, y) {
+        var c = starmap.camera;
+        return {
+          x: (x - starmap.w / 2 - c.x) / c.zoom + starmap.w / 2,
+          y: (y - starmap.h / 2 - c.y) / c.zoom + starmap.h / 2,
+        };
+      }
+      function starmapScreenFromWorld(x, y) {
+        var c = starmap.camera;
+        return {
+          x: (x - starmap.w / 2) * c.zoom + starmap.w / 2 + c.x,
+          y: (y - starmap.h / 2) * c.zoom + starmap.h / 2 + c.y,
+        };
+      }
+      function onStarmapWheel(e) {
+        if (!starmap.canvas) return;
+        e.preventDefault();
+        var rect = starmap.canvas.getBoundingClientRect();
+        var mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        var c = starmap.camera;
+        var old = c.zoom;
+        var next = Math.max(0.55, Math.min(3.2, old * Math.exp(-e.deltaY * 0.0014)));
+        if (Math.abs(next - old) < 0.001) return;
+        var ratio = next / old;
+        c.x += (mx - starmap.w / 2 - c.x) * (1 - ratio);
+        c.y += (my - starmap.h / 2 - c.y) * (1 - ratio);
+        c.zoom = next;
+      }
+      function onStarmapPointerDown(e) {
+        if (!starmap.canvas || e.button !== 0) return;
+        starmap.drag.active = true; starmap.drag.moved = false;
+        starmap.drag.x = e.clientX; starmap.drag.y = e.clientY;
+        try { starmap.canvas.setPointerCapture(e.pointerId) } catch (err) {}
+        starmap.canvas.style.cursor = 'grabbing';
+        $('starmapTooltip').hidden = true;
+      }
+      function onStarmapPointerUp(e) {
+        if (!starmap.drag.active) return;
+        starmap.drag.active = false;
+        if (starmap.drag.moved) {
+          starmap.suppressClick = true;
+          setTimeout(function () { starmap.suppressClick = false; }, 50);
+        }
+        starmap.canvas.style.cursor = 'grab';
+      }
       function onStarmapPointerMove(e) {
         if (!starmap.canvas) return;
         var rect = starmap.canvas.getBoundingClientRect();
         var x = e.clientX - rect.left, y = e.clientY - rect.top;
+        if (starmap.drag.active) {
+          var dx = e.clientX - starmap.drag.x, dy = e.clientY - starmap.drag.y;
+          if (Math.abs(dx) + Math.abs(dy) > 1) starmap.drag.moved = true;
+          starmap.camera.x += dx; starmap.camera.y += dy;
+          starmap.drag.x = e.clientX; starmap.drag.y = e.clientY;
+          starmap.pointer.x = x; starmap.pointer.y = y;
+          return;
+        }
         starmap.pointer.x = x; starmap.pointer.y = y;
         starmap.pointer.tx = (x / Math.max(1, rect.width) - 0.5) * 16;
         starmap.pointer.ty = (y / Math.max(1, rect.height) - 0.5) * 12;
+        var world = starmapWorldFromScreen(x, y);
         var hover = null, best = 1e9;
         starmap.nodes.forEach(function (node) {
-          var d = Math.hypot(node.x - x, node.y - y);
-          if (d < Math.max(11, node.r + 7) && d < best) { best = d; hover = node; }
+          var d = Math.hypot(node.x - world.x, node.y - world.y);
+          if (d < Math.max(11, node.r + 7) / starmap.camera.zoom && d < best) { best = d; hover = node; }
         });
         starmap.hover = hover;
         var tip = $('starmapTooltip');
         if (hover) {
           starmap.canvas.style.cursor = 'pointer';
+          var screen = starmapScreenFromWorld(hover.x, hover.y);
           tip.hidden = false;
-          tip.style.left = Math.round(hover.x) + 'px';
-          tip.style.top = Math.round(hover.y - hover.r - 8) + 'px';
+          tip.style.left = Math.round(screen.x) + 'px';
+          tip.style.top = Math.round(screen.y - (hover.r + 8) * starmap.camera.zoom) + 'px';
           tip.textContent = hover.name + (hover.type === 'workspace' ? (hover.count ? ' · ' + num(hover.count) + ' 文件' : ' · 候选区') : '');
         } else {
-          starmap.canvas.style.cursor = 'crosshair';
+          starmap.canvas.style.cursor = 'grab';
           tip.hidden = true;
         }
       }
       function onStarmapClick(e) {
         if (!starmap.canvas) return;
+        if (starmap.suppressClick || starmap.drag.moved) { starmap.suppressClick = false; starmap.drag.moved = false; return; }
         var rect = starmap.canvas.getBoundingClientRect();
         var x = e.clientX - rect.left, y = e.clientY - rect.top;
+        var world = starmapWorldFromScreen(x, y);
         var hit = null;
         starmap.nodes.forEach(function (node) {
-          if (Math.hypot(node.x - x, node.y - y) < Math.max(12, node.r + 8)) hit = node;
+          if (Math.hypot(node.x - world.x, node.y - world.y) < Math.max(12, node.r + 8) / starmap.camera.zoom) hit = node;
         });
         if (!hit) { $('starmapSpotlight').hidden = true; return; }
         if (hit.type === 'workspace') { showStarmapSpotlight(hit); return; }
@@ -2936,6 +3058,8 @@
         var pos = {};
         nodes.forEach(function (n) { pos[n.key || (n.type + ':' + n.name)] = n; });
         var lineAlpha = state.starmapDay ? 0.035 : 0.08;
+        ctx.save();
+        starmapApplyCamera(ctx);
         // halo / orbit
         var haloSize = Math.min(w, h) * 0.8;
         ctx.globalAlpha = 0.32;
@@ -3010,6 +3134,7 @@
             ctx.globalAlpha = 1;
           });
         });
+        ctx.restore();
         starmap.raf = requestAnimationFrame(drawStarmap);
       }
 
@@ -3894,6 +4019,7 @@
 
         $('newMemory').addEventListener('click', function () { confirmDiscardMemory(newMemory); });
         $('saveMemory').addEventListener('click', saveMemory);
+        $('importSharedMemory').addEventListener('click', importSharedMemory);
         $('deleteMemory').addEventListener('click', deleteMemory);
         $('copyMemory').addEventListener('click', copyMemoryAsNew);
         $('importMemory').addEventListener('click', importMemory);
