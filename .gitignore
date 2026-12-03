@@ -1,23 +1,30 @@
-# 数据与隐私
-# 任何真实数据、密钥、人设卡都不进仓库/发布包
+# runtime data / local configuration
 data/
-config.json
-*.enc
-*.dpapi
-*.key
-persona/
-index/
-logs/
-backups/
-
-# 依赖与构建
-node_modules/
-dist/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
 *.log
+*.zip
+*.7z
+*.rar
+
+# local plugin config (use config.example.json)
+plugin/**/config.json
+
+# dependencies / editor / OS
+node_modules/
+.pnpm-store/
+.env
+.env.*
+coverage/
+dist/
+temp/
+tmp/
 .DS_Store
 Thumbs.db
 
-# 本机配置
-.env
-.env.*
-release-local/
+# build artifacts
+*.tmp
+*.bak
+*.bak-*

@@ -1,0 +1,25 @@
+{
+  "name": "dsh-xinhu-hub",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "XINHU 数字中枢 / 弧梦互通桥 DSH 插件：安装即部署并自动启动 Hub，提供跨工作区与共用记忆工具，支持 GitHub Release 自动更新。",
+  "exports": {
+    ".": "./index.js",
+    "./config": "./config.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "config.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "payload/**/*"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

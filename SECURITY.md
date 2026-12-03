@@ -1,17 +1,8 @@
-﻿# 安全策略
+# Security
 
-## 报告问题
+XINHU 数字中枢 is a local-first application. It binds only to `127.0.0.1` and is not designed to be exposed to the public internet or placed behind a reverse proxy.
 
-发现安全问题请**不要**公开 issue，先私下联系维护者（在 GitHub 主页找联系方式）。
-
-## 设计约束
-
-- 服务只监听 127.0.0.1，不对局域网/公网开放；
-- 模型 API Key 使用 Windows DPAPI（CurrentUser）加密后存本机；界面上永不回显；
-- 人设卡支持 AES-256-GCM 加密，密钥由 DPAPI 保护；
-- /api/file 限定已登记工作区、≤512KB；
-- 发布包生成时做隐私扫描。
-
-## 注意
-
-/api/pick-dir 会弹出本机目录框；/api/open 会打开资源管理器。请勿把本服务反向代理到公网。
+- Do not commit `data/`, `config.json`, credentials, tokens, or personal memories.
+- Use GitHub Issues for non-sensitive security reports. Do not include live credentials or private file contents.
+- The DSH plugin auto-update accepts only GitHub Release assets that match `XINHU-Hub-*.zip`, include a GitHub SHA256 digest, and pass verification. Failed starts roll back.
+- If you expose the port publicly, you are outside the supported security model.

@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-xinhu-hub
+      name: dsh-xinhu-hub
+      config: {}

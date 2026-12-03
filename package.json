@@ -1,0 +1,19 @@
+{
+  "name": "xinhu-digital-hub",
+  "version": "0.9.24",
+  "private": true,
+  "type": "module",
+  "description": "XINHU 数字中枢 v0.9.24 · 星图首页 + 文件、工作区、记忆、整理与弧梦互通桥，独立运行，不接入 DSH。",
+  "homepage": "https://www.xinhuwangluo.com",
+  "author": "XINHU · www.xinhuwangluo.com",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node app/server.mjs",
+    "selftest": "node tests/selftest.mjs",
+    "selfcheck": "node --check app/server.mjs",
+    "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/build-package.ps1"
+  }
+}

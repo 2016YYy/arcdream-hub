@@ -1,0 +1,11 @@
+﻿{
+  "hubHome": "",
+  "hubPort": 4787,
+  "githubRepo": "499596849-jpg/arcdream-hub",
+  "autoUpdate": true,
+  "updateIntervalHours": 6,
+  "assetPattern": "^XINHU-Hub-.*\\.zip$",
+  "allowUnverified": false,
+  "legacyHubRoot": "",
+  "legacyWorkspaceRoot": ""
+}
