@@ -2,9 +2,9 @@
 
 安装这个插件后：
 
-- 自动把内置的 **XINHU 数字中枢 v1.0.2** 部署到本机（默认 `%USERPROFILE%\.dsh\xinhu-hub`）
+- 自动把内置的 **XINHU 数字中枢 v1.0.3** 部署到本机（默认 `%USERPROFILE%\.dsh\xinhu-hub`）
 - 自动启动 Hub（`http://127.0.0.1:4787`），默认首页就是星图
-- 内置单线程养鱼聊天和论文库：PDF/DOCX 导入后可搜片段，聊天自动带论文引用
+- 内置单线程养鱼聊天、论文库和小说模式：章节/角色/时间线/伏笔检索，聊天自动带设定和引用
 - 自动完成首次引导（不自动扫盘），星图直接可见
 - 直接提供互通桥工具：
   - `xinhu_hub_status`
@@ -22,7 +22,7 @@
 
 ## 安装
 
-插件包：`dsh-xinhu-hub-1.0.2.zip`（GitHub Release `v1.0.2` 附件）。
+插件包：`dsh-xinhu-hub-1.0.3.zip`（GitHub Release `v1.0.3` 附件）。
 
 1. 解压到一个目录
 2. 在 DSH 插件管理里安装这个目录（或 `plugin_manager install_bundle` 指向目录）
@@ -65,5 +65,5 @@
 
 ## 版本
 
-- 插件 v1.0.2
-- 内置 Hub v1.0.2
+- 插件 v1.0.3
+- 内置 Hub v1.0.3

@@ -1,6 +1,6 @@
 {
   "name": "dsh-xinhu-hub",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "XINHU 数字中枢 / 弧梦互通桥 DSH 插件：安装即部署并自动启动 Hub，提供跨工作区与共用记忆工具，支持 GitHub Release 自动更新。",

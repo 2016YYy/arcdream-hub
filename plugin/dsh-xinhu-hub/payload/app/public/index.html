@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XINHU 数字中枢 v1.0.2</title>
-  <meta name="description" content="XINHU 数字中枢 v1.0.2 · 文件、工作区、记忆、整理、论文库、星云首页与单线程聊天 · www.xinhuwangluo.com">
-  <!-- XINHU Digital Hub v1.0.2 · www.xinhuwangluo.com -->
+  <title>XINHU 数字中枢 v1.0.3</title>
+  <meta name="description" content="XINHU 数字中枢 v1.0.3 · 文件、工作区、记忆、整理、论文库、小说模式、星云首页与单线程聊天 · www.xinhuwangluo.com">
+  <!-- XINHU Digital Hub v1.0.3 · www.xinhuwangluo.com -->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
     :root {
@@ -17,9 +17,10 @@
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html, body { min-height: 100%; }
+    html, body { min-height: 100%; background-color: #03060c; }
     body {
       margin: 0; color: var(--text); font: 13px/1.65 var(--font);
+      background-color: #03060c;
       background:
         radial-gradient(900px 600px at 84% -12%, rgba(40, 121, 255, .18), transparent 60%),
         radial-gradient(800px 600px at 4% 0%, rgba(39, 219, 255, .09), transparent 60%),
@@ -602,6 +603,59 @@
     .chat-cites span { color: #5f819c; font-size: 8px; align-self: center; }
     .chat-cite { border: 1px solid rgba(112, 226, 255, .2); border-radius: 5px; background: rgba(112, 226, 255, .05); color: #92dff0; font-size: 8px; padding: 2px 5px; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chat-cite:hover { background: rgba(112, 226, 255, .13); }
+
+    /* ── 小说模式 ─────────────────────────────────────────────────────── */
+    .novel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 2px 14px; }
+    .novel-head h2 { margin: 0; font-size: 20px; color: #effcff; }
+    .novel-head h2 .mini { color: #f0c97d; font-size: 8px; letter-spacing: 1.4px; margin-left: 6px; }
+    .novel-head p { margin: 6px 0 0; color: #64819a; font-size: 10px; line-height: 1.6; }
+    .novel-stat { color: #f0cf8c; font-size: 11px; white-space: nowrap; padding-bottom: 4px; }
+    .novel-projectbar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid rgba(240, 201, 125, .2); border-radius: 13px; background: rgba(25, 19, 9, .5); }
+    .novel-projectbar input { flex: 1 1 170px; min-width: 120px; height: 33px; border: 1px solid rgba(240, 201, 125, .2); border-radius: 8px; background: rgba(12, 9, 4, .7); color: #f7efd9; padding: 0 9px; outline: none; font-size: 10px; }
+    .novel-projectbar input:focus { border-color: rgba(240, 201, 125, .55); }
+    .novel-projectbar select { min-width: 140px; height: 33px; }
+    .novel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+    .novel-card { border: 1px solid rgba(240, 201, 125, .14); border-radius: 14px; background: rgba(15, 13, 7, .56); padding: 12px; min-height: 150px; }
+    .novel-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+    .novel-card header h3 { margin: 0; color: #f8e9c4; font-size: 12px; }
+    .novel-card header span { color: #9c8a64; font-size: 9px; }
+    .novel-card header .btn { margin-left: auto; }
+    .novel-chapters { grid-column: 1 / -1; }
+    .novel-form-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .novel-form-row.two > * { flex: 1; min-width: 0; }
+    .novel-form-row.three > * { flex: 1; min-width: 0; }
+    .novel-form-row input, .novel-form-row select, .novel-projectbar select {
+      height: 31px; border: 1px solid rgba(240, 201, 125, .16); border-radius: 7px; background: rgba(3, 7, 12, .65); color: #dce8ee; padding: 0 8px; outline: none; font-size: 9.5px;
+    }
+    .novel-form-row input:focus, .novel-textarea:focus { border-color: rgba(240, 201, 125, .48); }
+    .novel-textarea { width: 100%; box-sizing: border-box; border: 1px solid rgba(240, 201, 125, .16); border-radius: 7px; background: rgba(3, 7, 12, .65); color: #dce8ee; padding: 7px 8px; outline: none; font: inherit; font-size: 10px; line-height: 1.6; resize: vertical; margin-bottom: 6px; }
+    .novel-form-actions { display: flex; gap: 6px; margin-bottom: 7px; }
+    .novel-search-row { display: flex; gap: 6px; margin: 6px 0; }
+    .novel-search-row input { flex: 1; height: 31px; border: 1px solid rgba(240, 201, 125, .18); border-radius: 7px; background: rgba(3, 7, 12, .65); color: #e5f3fa; padding: 0 9px; outline: none; font-size: 10px; }
+    .novel-search-results { max-height: 220px; overflow-y: auto; margin-bottom: 8px; }
+    .novel-list { max-height: 260px; overflow-y: auto; }
+    .novel-empty { color: #786d57; font-size: 9.5px; line-height: 1.7; padding: 8px 2px; }
+    .novel-item { border: 1px solid rgba(240, 201, 125, .09); border-radius: 8px; padding: 8px; margin-bottom: 5px; background: rgba(240, 201, 125, .025); }
+    .novel-item-top { display: flex; align-items: center; gap: 6px; }
+    .novel-item-top b { flex: 1; color: #f1e3c4; font-size: 10px; }
+    .novel-item-meta { color: #887b62; font-size: 8.5px; margin-top: 3px; }
+    .novel-item-path { color: #6d6657; font-size: 8px; word-break: break-all; margin-top: 3px; }
+    .novel-hit { border-bottom: 1px solid rgba(240, 201, 125, .1); padding: 7px 2px; }
+    .novel-hit b { color: #f0dfb8; font-size: 10px; }
+    .novel-hit p { color: #a99f89; font-size: 9.5px; line-height: 1.7; margin: 4px 0; white-space: pre-wrap; word-break: break-word; }
+    .novel-hit mark, .novel-search-results mark { background: rgba(240, 201, 125, .24); color: #fff5d8; }
+    .novel-check { grid-column: 1 / -1; }
+    .novel-check-section { margin-top: 9px; }
+    .novel-check-section h4 { margin: 0 0 4px; color: #e8d5a9; font-size: 10px; }
+    .novel-check-section p, .novel-check-section li { color: #a69a82; font-size: 9.5px; line-height: 1.7; }
+    .novel-check-section ul { margin: 0; padding-left: 16px; }
+    .novel-issue { color: #ffbd8c; }
+    @media (max-width: 900px) {
+      .novel-grid { grid-template-columns: 1fr; }
+      .novel-chapters, .novel-check { grid-column: auto; }
+      .novel-form-row.three { flex-wrap: wrap; }
+    }
+
     @media (max-width: 900px) {
       .papers-layout { grid-template-columns: 1fr; }
       .papers-list { max-height: 240px; }
@@ -697,8 +751,8 @@
     <div class="brand">
       <div class="logo" aria-hidden="true">XH</div>
       <div>
-        <h1>XINHU 数字中枢 <span class="ver">v1.0.2</span></h1>
-        <p>文件 · 工作区 · 记忆 · 整理 · 论文 · 聊天　|　本地优先，独立运行</p>
+        <h1>XINHU 数字中枢 <span class="ver">v1.0.3</span></h1>
+        <p>文件 · 工作区 · 记忆 · 整理 · 论文 · 小说 · 聊天　|　本地优先，独立运行</p>
       </div>
     </div>
     <div class="top-right">
@@ -709,6 +763,7 @@
     <button data-view="starmap" class="active" type="button">✦ 星图 <span class="mini">NEXUS</span></button>
     <button data-view="chat" type="button">💬 单线程 <span class="mini">CHAT</span></button>
     <button data-view="papers" type="button">📄 论文 <span class="mini">PAPERS</span></button>
+    <button data-view="novel" type="button">📖 小说 <span class="mini">NOVEL</span></button>
     <button data-view="files" type="button">⌕ 文件搜索 <span class="mini">FILES</span></button>
     <button data-view="memory" type="button">◈ 记忆区 <span class="mini">MEMORY</span></button>
     <button data-view="workspaces" type="button">▦ 工作区 <span class="mini">SPACES</span></button>
@@ -741,6 +796,7 @@
             <button type="button" id="starmapMotion">⏸ 暂停动画</button>
             <button type="button" data-starmap-view="chat">💬 单线程聊天</button>
             <button type="button" data-starmap-view="papers">📄 论文库</button>
+            <button type="button" data-starmap-view="novel">📖 小说模式</button>
             <button type="button" data-starmap-view="files">⌕ 文件搜索</button>
             <button type="button" data-starmap-view="memory">◈ 记忆区</button>
             <button type="button" data-starmap-view="workspaces">▦ 工作区</button>
@@ -838,6 +894,88 @@
             <button class="btn" id="paperSearchBtn" type="button">搜片段</button>
           </div>
           <div class="papers-results" id="paperResults"><div class="papers-empty">搜到片段后，会显示论文名、章节、正文和出处；点「打开」看原文。</div></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="view" id="view-novel">
+      <div class="novel-head">
+        <div><h2>小说模式 <span class="mini">NOVEL</span></h2><p>章节入库、角色卡、时间线、伏笔、名字一致性；单线程聊天会自动带上当前小说设定和章节引用。</p></div>
+        <div class="novel-stat" id="novelStat">未绑定小说项目</div>
+      </div>
+      <div class="novel-projectbar">
+        <input id="novelName" type="text" placeholder="小说名" maxlength="120">
+        <input id="novelRoot" type="text" placeholder="项目目录绝对路径，例如 D:\Novel\临渊市">
+        <button class="btn primary" id="novelSaveProject" type="button">创建 / 绑定</button>
+        <select id="novelProjectSelect"></select>
+        <button class="btn" id="novelActivate" type="button">设为当前</button>
+        <button class="btn" id="novelDeleteProject" type="button">删索引</button>
+      </div>
+      <div class="novel-grid">
+        <section class="novel-card novel-chapters">
+          <header><h3>章节</h3><span id="novelChapterCount">0 章</span></header>
+          <div class="novel-form-row">
+            <input id="novelChapterPath" type="text" placeholder="章节文件绝对路径（DOCX / PDF / TXT / MD）">
+            <button class="btn primary" id="novelChapterImport" type="button">导入</button>
+          </div>
+          <div class="novel-form-row two">
+            <input id="novelChapterTitle" type="text" placeholder="章节名（可空，默认取文内标题）">
+            <input id="novelChapterSeq" type="number" min="1" placeholder="序号（可空）">
+            <select id="novelChapterStatus" class="select"><option value="draft">草稿</option><option value="revised">修订</option><option value="done">完成</option></select>
+          </div>
+          <div class="novel-search-row">
+            <input id="novelSearchInput" type="search" placeholder="搜章节片段 / 人物 / 伏笔原句">
+            <button class="btn" id="novelSearchBtn" type="button">搜片段</button>
+          </div>
+          <div class="novel-search-results" id="novelSearchResults"><div class="novel-empty">搜到片段会显示章节名、序号、正文和出处。</div></div>
+          <div class="novel-list" id="novelChapterList"><div class="novel-empty">还没有章节。先把项目目录加入工作区，再导入第一章。</div></div>
+        </section>
+
+        <section class="novel-card">
+          <header><h3>角色卡</h3><span id="novelCharacterCount">0 人</span></header>
+          <div class="novel-form-row two">
+            <input id="novelCharName" type="text" placeholder="角色名">
+            <input id="novelCharAliases" type="text" placeholder="别名，用逗号分隔">
+          </div>
+          <div class="novel-form-row two">
+            <input id="novelCharRole" type="text" placeholder="身份 / 定位">
+            <input id="novelCharStatus" type="text" placeholder="当前状态">
+          </div>
+          <textarea id="novelCharDesc" class="novel-textarea" rows="2" placeholder="性格、动机、关系…"></textarea>
+          <div class="novel-form-actions"><button class="btn primary" id="novelCharSave" type="button">保存角色</button></div>
+          <div class="novel-list" id="novelCharacterList"><div class="novel-empty">还没有角色卡。</div></div>
+        </section>
+
+        <section class="novel-card">
+          <header><h3>时间线</h3><span id="novelTimelineCount">0 条</span></header>
+          <div class="novel-form-row three">
+            <input id="novelTimeSort" type="text" placeholder="排序键，如 001 / 第1天">
+            <input id="novelTimeTitle" type="text" placeholder="事件标题">
+            <input id="novelTimeChapter" type="text" placeholder="关联章节">
+          </div>
+          <textarea id="novelTimeDesc" class="novel-textarea" rows="2" placeholder="事件描述"></textarea>
+          <div class="novel-form-actions"><button class="btn primary" id="novelTimeSave" type="button">保存事件</button></div>
+          <div class="novel-list" id="novelTimelineList"><div class="novel-empty">还没有时间线。</div></div>
+        </section>
+
+        <section class="novel-card">
+          <header><h3>伏笔</h3><span id="novelThreadCount">0 条</span></header>
+          <div class="novel-form-row three">
+            <input id="novelThreadTitle" type="text" placeholder="伏笔标题">
+            <select id="novelThreadStatus" class="select"><option value="open">未回收</option><option value="paid">已回收</option></select>
+            <input id="novelThreadSetup" type="text" placeholder="埋于哪章">
+          </div>
+          <div class="novel-form-row">
+            <input id="novelThreadPayoff" type="text" placeholder="回收章节（可空）">
+            <button class="btn primary" id="novelThreadSave" type="button">保存伏笔</button>
+          </div>
+          <textarea id="novelThreadNotes" class="novel-textarea" rows="2" placeholder="备注"></textarea>
+          <div class="novel-list" id="novelThreadList"><div class="novel-empty">还没有伏笔。</div></div>
+        </section>
+
+        <section class="novel-card novel-check">
+          <header><h3>一致性检查</h3><button class="btn small" id="novelCheckBtn" type="button">检查</button></header>
+          <div id="novelCheckResults"><div class="novel-empty">检查角色出场、别名、疑似未登记姓名、时间线重复日期和未回收伏笔。</div></div>
         </section>
       </div>
     </section>
@@ -983,7 +1121,7 @@
   </main>
 
   <footer class="footer">
-    <span>XINHU 数字中枢 v1.0.2 · 本地优先 · 单线程聊天需自配模型 · 独立版本（不接入 DSH）</span>
+    <span>XINHU 数字中枢 v1.0.3 · 本地优先 · 单线程聊天需自配模型 · 独立版本（不接入 DSH）</span>
     <span>© 2026 XINHU · <a href="https://www.xinhuwangluo.com" target="_blank" rel="noopener">www.xinhuwangluo.com</a></span>
   </footer>
 
@@ -1030,7 +1168,7 @@
     (function () {
       'use strict';
 
-      var VIEWS = ['starmap', 'chat', 'papers', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
+      var VIEWS = ['starmap', 'chat', 'papers', 'novel', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
       var state = {
         view: 'starmap',
         q: '', type: '', sort: 'relevance',
@@ -1042,7 +1180,7 @@
         previewPath: '', previewRow: null, previewSeq: 0,
         memories: [], memorySelected: null, memoryQuery: '', memorySnapshot: null, memoryBusy: false,
         workspaces: [], detected: [], suggestions: null, ops: [],
-        loaded: { starmap: false, chat: false, papers: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
+        loaded: { starmap: false, chat: false, papers: false, novel: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
         starmap: null, starmapReady: false, starmapHover: null,
         chat: null, chatSending: false, chatLoaded: false,
         papers: [], papersLoaded: false, paperHits: [],
@@ -1289,7 +1427,7 @@
         } else if (state.onboardShown && !state.onboardSaving) {
           showOnboardBanner();
         }
-        document.title = running ? '索引中 · XINHU 数字中枢 v1.0.2' : 'XINHU 数字中枢 v1.0.2';
+        document.title = running ? '索引中 · XINHU 数字中枢 v1.0.3' : 'XINHU 数字中枢 v1.0.3';
         state.fastPolls = running ? Math.max(state.fastPolls, 4) : state.fastPolls;
       }
       function loadStatus() {
@@ -2875,6 +3013,287 @@
         starmap.raf = requestAnimationFrame(drawStarmap);
       }
 
+      // ── 小说模式 ────────────────────────────────────────────────────────
+      function novelProjectId() {
+        var select = $('novelProjectSelect');
+        return state.novelActiveId || (select && Number(select.value)) || 0;
+      }
+      function novelStatusLabel(status) {
+        return status === 'done' ? '完成' : status === 'revised' ? '修订' : '草稿';
+      }
+      function renderNovelProjects(projects, active) {
+        state.novelProjects = projects || [];
+        state.novelActiveId = active ? active.id : (projects && projects[0] ? projects[0].id : 0);
+        var select = $('novelProjectSelect');
+        if (!select) return;
+        select.innerHTML = (projects || []).map(function (project) {
+          return '<option value="' + esc(project.id) + '">' + esc(project.name) + ' · ' + esc(project.chapters) + '章</option>';
+        }).join('') || '<option value="">还没有项目</option>';
+        select.value = String(state.novelActiveId || '');
+        if (active) {
+          $('novelName').value = active.name || '';
+          $('novelRoot').value = active.root || '';
+          $('novelStat').textContent = active.name + ' · ' + active.chapters + ' 章 · ' + num(active.words) + ' 字';
+        } else {
+          $('novelStat').textContent = '未绑定小说项目';
+        }
+      }
+      function renderNovelChapters(chapters) {
+        state.novelChapters = chapters || [];
+        $('novelChapterCount').textContent = (chapters || []).length + ' 章';
+        var box = $('novelChapterList');
+        if (!chapters || !chapters.length) { box.innerHTML = '<div class="novel-empty">还没有章节。先把项目目录加入工作区，再导入第一章。</div>'; return; }
+        box.innerHTML = chapters.map(function (chapter) {
+          return '<div class="novel-item"><div class="novel-item-top"><b>第' + esc(chapter.seq || '?') + '章 · ' + esc(chapter.title) + '</b>' +
+            '<button class="btn small" type="button" data-novel-open="' + esc(chapter.path) + '">打开</button>' +
+            '<button class="btn small" type="button" data-novel-chapter-delete="' + esc(chapter.id) + '">删</button></div>' +
+            '<div class="novel-item-meta">' + esc(novelStatusLabel(chapter.status)) + ' · ' + num(chapter.words) + ' 字</div>' +
+            '<div class="novel-item-path">' + esc(chapter.path) + '</div></div>';
+        }).join('');
+      }
+      function renderNovelCharacters(items) {
+        state.novelCharacters = items || [];
+        $('novelCharacterCount').textContent = (items || []).length + ' 人';
+        var box = $('novelCharacterList');
+        if (!items || !items.length) { box.innerHTML = '<div class="novel-empty">还没有角色卡。</div>'; return; }
+        box.innerHTML = items.map(function (item) {
+          return '<div class="novel-item"><div class="novel-item-top"><b>' + esc(item.name) + '</b>' +
+            '<button class="btn small" type="button" data-novel-char-delete="' + esc(item.id) + '">删</button></div>' +
+            '<div class="novel-item-meta">' + esc(item.role || '') + (item.aliases ? ' · 别名：' + esc(item.aliases) : '') + '</div>' +
+            (item.description ? '<div class="novel-item-path">' + esc(item.description) + '</div>' : '') + '</div>';
+        }).join('');
+      }
+      function renderNovelTimeline(items) {
+        state.novelTimeline = items || [];
+        $('novelTimelineCount').textContent = (items || []).length + ' 条';
+        var box = $('novelTimelineList');
+        if (!items || !items.length) { box.innerHTML = '<div class="novel-empty">还没有时间线。</div>'; return; }
+        box.innerHTML = items.map(function (item) {
+          return '<div class="novel-item"><div class="novel-item-top"><b>' + esc(item.sortKey || '—') + ' · ' + esc(item.title) + '</b>' +
+            '<button class="btn small" type="button" data-novel-time-delete="' + esc(item.id) + '">删</button></div>' +
+            '<div class="novel-item-meta">' + esc(item.chapter || '') + '</div>' +
+            (item.description ? '<div class="novel-item-path">' + esc(item.description) + '</div>' : '') + '</div>';
+        }).join('');
+      }
+      function renderNovelThreads(items) {
+        state.novelThreads = items || [];
+        var open = (items || []).filter(function (item) { return item.status === 'open'; }).length;
+        $('novelThreadCount').textContent = open + ' 未回收 / ' + (items || []).length + ' 条';
+        var box = $('novelThreadList');
+        if (!items || !items.length) { box.innerHTML = '<div class="novel-empty">还没有伏笔。</div>'; return; }
+        box.innerHTML = items.map(function (item) {
+          return '<div class="novel-item"><div class="novel-item-top"><b>' + esc(item.title) + '</b><span style="color:' + (item.status === 'open' ? '#ffbd8c' : '#7fe3c4') + ';font-size:9px">' + (item.status === 'open' ? '未回收' : '已回收') + '</span>' +
+            '<button class="btn small" type="button" data-novel-thread-delete="' + esc(item.id) + '">删</button></div>' +
+            '<div class="novel-item-meta">' + esc(item.setupChapter || '') + (item.payoffChapter ? ' → ' + esc(item.payoffChapter) : '') + '</div>' +
+            (item.notes ? '<div class="novel-item-path">' + esc(item.notes) + '</div>' : '') + '</div>';
+        }).join('');
+      }
+      async function refreshNovelData(projectId) {
+        if (!projectId) { renderNovelChapters([]); renderNovelCharacters([]); renderNovelTimeline([]); renderNovelThreads([]); return; }
+        var results = await Promise.all([
+          api('/api/novel/chapters?projectId=' + encodeURIComponent(projectId)),
+          api('/api/novel/characters?projectId=' + encodeURIComponent(projectId)),
+          api('/api/novel/timeline?projectId=' + encodeURIComponent(projectId)),
+          api('/api/novel/threads?projectId=' + encodeURIComponent(projectId)),
+        ]);
+        renderNovelChapters(results[0].chapters || []);
+        renderNovelCharacters(results[1].characters || []);
+        renderNovelTimeline(results[2].timeline || []);
+        renderNovelThreads(results[3].threads || []);
+        state.papersLoaded = state.papersLoaded;
+      }
+      async function loadNovel(force) {
+        if (state.novelLoading && !force) return;
+        state.novelLoading = true;
+        try {
+          var result = await api('/api/novel');
+          state.novelProjects = result.projects || [];
+          state.novelActiveId = result.active ? result.active.id : 0;
+          renderNovelProjects(state.novelProjects, result.active);
+          await refreshNovelData(state.novelActiveId);
+          state.novelLoaded = true;
+        } catch (error) { toast('小说模式加载失败：' + error.message); }
+        finally { state.novelLoading = false; }
+      }
+      async function saveNovelProject() {
+        var body = { name: $('novelName').value.trim(), root: $('novelRoot').value.trim() };
+        if (!body.root) { toast('先填项目目录'); return; }
+        try {
+          var result = await post('/api/novel/project', body);
+          state.novelActiveId = result.project.id;
+          renderNovelProjects(result.projects, result.project);
+          await refreshNovelData(state.novelActiveId);
+          toast('已绑定小说项目：' + result.project.name);
+        } catch (error) { toast(error.message); }
+      }
+      async function activateNovelProject() {
+        var id = novelProjectId();
+        if (!id) { toast('还没有小说项目'); return; }
+        try {
+          var result = await post('/api/novel/project/active', { id: id });
+          renderNovelProjects(result.projects, result.project);
+          await refreshNovelData(id);
+          toast('当前小说：' + result.project.name + '（聊天会带上它）');
+        } catch (error) { toast(error.message); }
+      }
+      async function deleteNovelProject() {
+        var id = novelProjectId();
+        if (!id) return;
+        if (!confirm('删除小说项目索引？只删章节目录索引和设定，不动原文件。')) return;
+        try {
+          var result = await post('/api/novel/project/delete', { id: id });
+          state.novelActiveId = 0;
+          renderNovelProjects(result.projects, null);
+          await refreshNovelData(0);
+          toast('已删除项目索引');
+        } catch (error) { toast(error.message); }
+      }
+      async function importNovelChapter() {
+        var projectId = novelProjectId();
+        if (!projectId) { toast('先创建或绑定小说项目'); return; }
+        var pathValue = $('novelChapterPath').value.trim();
+        if (!pathValue) { toast('先填章节文件路径'); return; }
+        $('novelChapterImport').disabled = true;
+        $('novelChapterImport').textContent = '解析中…';
+        try {
+          var result = await post('/api/novel/chapters/import', {
+            projectId: projectId, path: pathValue,
+            title: $('novelChapterTitle').value.trim(),
+            seq: $('novelChapterSeq').value.trim() || null,
+            status: $('novelChapterStatus').value,
+          });
+          $('novelChapterPath').value = '';
+          $('novelChapterTitle').value = '';
+          $('novelChapterSeq').value = '';
+          await loadNovel(true);
+          toast('章节入库：' + result.chapter.title + ' · ' + result.words + ' 字');
+        } catch (error) { toast('导入失败：' + error.message); }
+        finally { $('novelChapterImport').disabled = false; $('novelChapterImport').textContent = '导入'; }
+      }
+      async function searchNovel() {
+        var projectId = novelProjectId();
+        var query = $('novelSearchInput').value.trim();
+        if (!projectId) { toast('先绑定小说项目'); return; }
+        if (!query) { $('novelSearchResults').innerHTML = '<div class="novel-empty">输入关键词或原句。</div>'; return; }
+        $('novelSearchBtn').disabled = true;
+        try {
+          var result = await api('/api/novel/search?projectId=' + encodeURIComponent(projectId) + '&q=' + encodeURIComponent(query) + '&limit=20');
+          var hits = result.hits || [];
+          if (!hits.length) { $('novelSearchResults').innerHTML = '<div class="novel-empty">没搜到。换关键词，或章节还没入库。</div>'; return; }
+          $('novelSearchResults').innerHTML = hits.map(function (hit) {
+            return '<div class="novel-hit"><b>第' + esc(hit.chapterSeq || '?') + '章 · ' + esc(hit.chapterTitle || '') + '</b>' +
+              '<p>' + esc(hit.snippet || '').replace(/\[\[H\]\]/g, '<mark>').replace(/\[\[\/H\]\]/g, '</mark>') + '</p>' +
+              '<button class="btn small" type="button" data-novel-open="' + esc(hit.path) + '">打开原文</button></div>';
+          }).join('');
+        } catch (error) { $('novelSearchResults').innerHTML = '<div class="novel-empty">检索失败：' + esc(error.message) + '</div>'; }
+        finally { $('novelSearchBtn').disabled = false; }
+      }
+      async function saveNovelCharacter() {
+        var projectId = novelProjectId();
+        if (!projectId) { toast('先绑定小说项目'); return; }
+        try {
+          await post('/api/novel/characters/save', {
+            projectId: projectId, name: $('novelCharName').value, aliases: $('novelCharAliases').value,
+            role: $('novelCharRole').value, status: $('novelCharStatus').value, description: $('novelCharDesc').value,
+          });
+          $('novelCharName').value = ''; $('novelCharAliases').value = ''; $('novelCharRole').value = ''; $('novelCharStatus').value = ''; $('novelCharDesc').value = '';
+          await refreshNovelData(projectId);
+          toast('角色已保存');
+        } catch (error) { toast(error.message); }
+      }
+      async function saveNovelTimeline() {
+        var projectId = novelProjectId();
+        if (!projectId) { toast('先绑定小说项目'); return; }
+        try {
+          await post('/api/novel/timeline/save', {
+            projectId: projectId, sortKey: $('novelTimeSort').value, title: $('novelTimeTitle').value,
+            chapter: $('novelTimeChapter').value, description: $('novelTimeDesc').value,
+          });
+          $('novelTimeSort').value = ''; $('novelTimeTitle').value = ''; $('novelTimeChapter').value = ''; $('novelTimeDesc').value = '';
+          await refreshNovelData(projectId);
+          toast('时间线已保存');
+        } catch (error) { toast(error.message); }
+      }
+      async function saveNovelThread() {
+        var projectId = novelProjectId();
+        if (!projectId) { toast('先绑定小说项目'); return; }
+        try {
+          await post('/api/novel/threads/save', {
+            projectId: projectId, title: $('novelThreadTitle').value, status: $('novelThreadStatus').value,
+            setupChapter: $('novelThreadSetup').value, payoffChapter: $('novelThreadPayoff').value, notes: $('novelThreadNotes').value,
+          });
+          $('novelThreadTitle').value = ''; $('novelThreadSetup').value = ''; $('novelThreadPayoff').value = ''; $('novelThreadNotes').value = '';
+          await refreshNovelData(projectId);
+          toast('伏笔已保存');
+        } catch (error) { toast(error.message); }
+      }
+      async function deleteNovelItem(kind, id) {
+        var projectId = novelProjectId();
+        if (!projectId || !confirm('删除这条设定？不动原文件。')) return;
+        var endpoint = kind === 'chapter' ? '/api/novel/chapters/delete' : kind === 'character' ? '/api/novel/characters/delete' : kind === 'timeline' ? '/api/novel/timeline/delete' : '/api/novel/threads/delete';
+        try { await post(endpoint, { projectId: projectId, id: Number(id) }); await refreshNovelData(projectId); }
+        catch (error) { toast(error.message); }
+      }
+      async function runNovelCheck() {
+        var projectId = novelProjectId();
+        if (!projectId) { toast('先绑定小说项目'); return; }
+        $('novelCheckBtn').disabled = true;
+        try {
+          var result = await api('/api/novel/check?projectId=' + encodeURIComponent(projectId));
+          var html = '<div class="novel-check-section"><h4>统计</h4><p>' + esc(result.stats.chapters) + ' 章 · ' + num(result.stats.words) + ' 字 · ' + esc(result.stats.chunks) + ' 片段 · ' + esc(result.stats.characters) + ' 个角色 · ' + esc(result.stats.openThreads) + ' 条未回收伏笔</p></div>';
+          html += '<div class="novel-check-section"><h4>角色出场</h4>' + (result.characters.length ? result.characters.map(function (char) {
+            return '<p>' + esc(char.name) + '：' + (char.chapters.length ? char.chapters.map(function (ch) { return '第' + esc(ch.seq) + '章'; }).join('、') : '未在正文命中') + '</p>';
+          }).join('') : '<p>还没有角色卡。</p>') + '</div>';
+          if (result.candidates.length) {
+            html += '<div class="novel-check-section"><h4>疑似未登记姓名（候选，需人工确认）</h4>' + result.candidates.map(function (item) {
+              return '<p>' + esc(item.name) + ' · ' + esc(item.count) + ' 次 · 首次出现：' + esc(item.sample) + '</p>';
+            }).join('') + '</div>';
+          }
+          if (result.timelineIssues.length) {
+            html += '<div class="novel-check-section"><h4>时间线</h4>' + result.timelineIssues.map(function (item) {
+              return '<p class="novel-issue">' + esc(item.title) + '：排序键 ' + esc(item.sortKey) + ' 重复</p>';
+            }).join('') + '</div>';
+          }
+          if (result.openThreads.length) {
+            html += '<div class="novel-check-section"><h4>未回收伏笔</h4><ul>' + result.openThreads.map(function (thread) {
+              return '<li>' + esc(thread.title) + (thread.setupChapter ? '（' + esc(thread.setupChapter) + '）' : '') + '</li>';
+            }).join('') + '</ul></div>';
+          }
+          $('novelCheckResults').innerHTML = html;
+        } catch (error) { $('novelCheckResults').innerHTML = '<div class="novel-empty">检查失败：' + esc(error.message) + '</div>'; }
+        finally { $('novelCheckBtn').disabled = false; }
+      }
+      function wireNovel() {
+        $('novelSaveProject').addEventListener('click', saveNovelProject);
+        $('novelActivate').addEventListener('click', activateNovelProject);
+        $('novelDeleteProject').addEventListener('click', deleteNovelProject);
+        $('novelProjectSelect').addEventListener('change', function () {
+          state.novelActiveId = Number(this.value) || 0;
+          refreshNovelData(state.novelActiveId);
+          var project = (state.novelProjects || []).find(function (item) { return item.id === state.novelActiveId; });
+          if (project) { $('novelName').value = project.name; $('novelRoot').value = project.root; }
+        });
+        $('novelChapterImport').addEventListener('click', importNovelChapter);
+        $('novelSearchBtn').addEventListener('click', searchNovel);
+        $('novelSearchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); searchNovel(); } });
+        $('novelCharSave').addEventListener('click', saveNovelCharacter);
+        $('novelTimeSave').addEventListener('click', saveNovelTimeline);
+        $('novelThreadSave').addEventListener('click', saveNovelThread);
+        $('novelCheckBtn').addEventListener('click', runNovelCheck);
+        document.querySelector('#view-novel').addEventListener('click', function (e) {
+          var open = e.target.closest && e.target.closest('[data-novel-open]');
+          if (open) { post('/api/open', { path: open.dataset.novelOpen }).catch(function (err) { toast(err.message); }); return; }
+          var chapter = e.target.closest && e.target.closest('[data-novel-chapter-delete]');
+          if (chapter) { deleteNovelItem('chapter', chapter.dataset.novelChapterDelete); return; }
+          var character = e.target.closest && e.target.closest('[data-novel-char-delete]');
+          if (character) { deleteNovelItem('character', character.dataset.novelCharDelete); return; }
+          var timeline = e.target.closest && e.target.closest('[data-novel-time-delete]');
+          if (timeline) { deleteNovelItem('timeline', timeline.dataset.novelTimeDelete); return; }
+          var thread = e.target.closest && e.target.closest('[data-novel-thread-delete]');
+          if (thread) { deleteNovelItem('thread', thread.dataset.novelThreadDelete); }
+        });
+      }
+
       // ── 论文库 ──────────────────────────────────────────────────────────
       function paperKindLabel(kind) {
         return kind === 'pdf' ? 'PDF' : kind === 'docx' ? 'DOCX' : String(kind || '').toUpperCase();
@@ -3011,8 +3430,11 @@
       }
       function chatCitationsHtml(citations) {
         if (!Array.isArray(citations) || !citations.length) return '';
-        return '<div class="chat-cites"><span>论文引用</span>' + citations.map(function (cite) {
-          var label = '📄《' + (cite.title || '论文') + '》§' + (cite.seq || '?');
+        return '<div class="chat-cites"><span>引用</span>' + citations.map(function (cite) {
+          var isNovel = cite.kind === 'novel';
+          var label = isNovel
+            ? '📖《' + (cite.title || '章节') + '》' + (cite.chapterSeq ? '第' + cite.chapterSeq + '章' : '')
+            : '📄《' + (cite.title || '论文') + '》§' + (cite.seq || '?');
           return '<button class="chat-cite" type="button" data-open-path="' + esc(cite.path || '') + '" title="' + esc(cite.heading || cite.snippet || '') + '">' + esc(label) + '</button>';
         }).join('') + '</div>';
       }
@@ -3320,6 +3742,7 @@
         if (name === 'starmap') loadStarmap();
         else if (name === 'chat') loadChat();
         else if (name === 'papers') loadPapers();
+        else if (name === 'novel') loadNovel();
         else if (name === 'files') refreshFiles();
         else if (name === 'memory') loadMemories();
         else if (name === 'workspaces') loadWorkspaces().then(function () { return loadDetected(); });
@@ -3569,6 +3992,7 @@
         $('bridgeRememberBtn').addEventListener('click', bridgeRemember);
         wireChat();
         wirePapers();
+        wireNovel();
 
         $('onboardStart').addEventListener('click', onboardStart);
         $('onboardSkip').addEventListener('click', onboardSkip);

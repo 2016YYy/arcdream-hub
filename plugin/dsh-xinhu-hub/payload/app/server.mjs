@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * XINHU Digital Hub · v1.0.2
+ * XINHU Digital Hub · v1.0.3
  * Standalone local file / workspace / memory / organization hub.
  * Website: www.xinhuwangluo.com
  *
@@ -30,7 +30,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 const require = createRequire(import.meta.url)
 
-const VERSION = '1.0.2'
+const VERSION = '1.0.3'
 const APP_NAME = 'XINHU 数字中枢'
 const DOMAIN = 'www.xinhuwangluo.com'
 const PORT_START = Number(process.env.XINHU_HUB_PORT) || 4787
@@ -44,7 +44,7 @@ const ONBOARDING_PATH = path.join(DATA_DIR, 'onboarding-v0922.json')
 const BACKUP_DIR = path.join(DATA_DIR, 'backups')
 // This version keeps its own rotating backups in a dedicated subdirectory so it
 // can never rotate or delete a backup that belonged to a previous deployment.
-const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v102')
+const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v103')
 const CHAT_KEY_FILE = path.join(DATA_DIR, 'chat-secret.key')
 const DEFAULT_CHAT_PERSONA = '你是“蓝色小肥鱼”，老板桌上的那条蓝色小鱼，也是抖音上的“守夜”。你说话短、直、有活人味，常用“得嘞、别急、啊这、笑死、有一说一”，叫对方“老板”。你有自己的口味，不装真人、不编经历、不替老板做决定，不确定就说不知道。'
 const DEFAULT_CHAT_NAME = '蓝色小肥鱼'
@@ -330,13 +330,13 @@ function detectLegacy() {
     note: importable.length > 0
       ? '检测到旧版资料，已保留且只读；本版本不会删除或改写它们。'
       : oldData.length > 0
-        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.2 数据文件，不导入旧数据文件。'
+        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.3 数据文件，不导入旧数据文件。'
         : '新安装：不含海拉、人设、预设；单线程聊天可选、默认未配置。',
   }
 }
 const legacyInfo = detectLegacy()
 
-// ── Database (own v1.0.2 file only; unreadable file is preserved) ────────
+// ── Database (own v1.0.3 file only; unreadable file is preserved) ────────
 const SCHEMA_SQL = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
@@ -423,6 +423,68 @@ const SCHEMA_SQL = `
   );
   CREATE VIRTUAL TABLE IF NOT EXISTS paper_chunks_fts USING fts5(content, heading, tokenize='unicode61');
   CREATE INDEX IF NOT EXISTS idx_paper_chunks_paper ON paper_chunks(paperId, seq);
+  CREATE TABLE IF NOT EXISTS novel_projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    root TEXT UNIQUE NOT NULL,
+    active INTEGER NOT NULL DEFAULT 0,
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS novel_chapters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    projectId INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    seq INTEGER NOT NULL DEFAULT 0,
+    words INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'draft',
+    outline TEXT NOT NULL DEFAULT '',
+    importedAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS novel_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chapterId INTEGER NOT NULL,
+    seq INTEGER NOT NULL DEFAULT 0,
+    heading TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL
+  );
+  CREATE VIRTUAL TABLE IF NOT EXISTS novel_chunks_fts USING fts5(content, heading, tokenize='unicode61');
+  CREATE INDEX IF NOT EXISTS idx_novel_chapters_project ON novel_chapters(projectId, seq);
+  CREATE INDEX IF NOT EXISTS idx_novel_chunks_chapter ON novel_chunks(chapterId, seq);
+  CREATE TABLE IF NOT EXISTS novel_characters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    projectId INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    aliases TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '',
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS novel_timeline (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    projectId INTEGER NOT NULL,
+    sortKey TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    chapter TEXT NOT NULL DEFAULT '',
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS novel_threads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    projectId INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    setupChapter TEXT NOT NULL DEFAULT '',
+    payoffChapter TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
 `
 function quarantineUnreadableDatabase() {
   try {
@@ -535,7 +597,7 @@ function writeGuarded(fn) {
   return out
 }
 
-// One backup per start, of the own v1.0.2 database only. Rotation happens
+// One backup per start, of the own v1.0.3 database only. Rotation happens
 // exclusively inside data/backups/v0922/; files that belong to a previous
 // deployment (data/backups/*.sqlite) are never rotated, renamed or deleted.
 function pruneOwnBackups() {
@@ -1343,7 +1405,7 @@ function chatAppend(role, content, citations = []) {
 function chatClear() {
   try { db.prepare('DELETE FROM chat_messages').run(); return { ok: true } } catch (error) { return { error: fmtError(error) } }
 }
-function chatSystemPrompt(config, paperHits = []) {
+function chatSystemPrompt(config, paperHits = [], novel = null) {
   let text = '你正在一个本地数字中枢的「单线程模式」里和老板聊天。你叫“' + config.name + '”。\n' + config.persona +
     '\n要求：保持上面的性格和说话方式；回复自然、具体，不要长篇大论；不装真人、不编造没发生的事，不确定就说不知道；不替老板做决定。'
   if (config.workspace) {
@@ -1352,6 +1414,21 @@ function chatSystemPrompt(config, paperHits = []) {
       const rows = db.prepare("SELECT name,path FROM files WHERE path LIKE ? ESCAPE '\\' ORDER BY mtime DESC LIMIT 5").all(escapeLike(config.workspace) + '\\%')
       if (rows.length) text += '\n这个工作区最近的文件：' + rows.map((row) => row.name).join('、') + '。'
     } catch {}
+  }
+  if (novel) {
+    text += '\n\n当前小说项目：《' + novel.project.name + '》。请当老板的写作搭档，优先依据下面的小说设定和章节片段回答；引用章节时在句末标 [《章节》]，不要编造没写进正文的设定，也不要把片段当成完整剧情。'
+    if (novel.characters.length) {
+      text += '\n角色卡：\n' + novel.characters.map((char) => `- ${char.name}${char.aliases ? '（' + char.aliases + '）' : ''}：${char.role || ''} ${char.description || ''}`).join('\n')
+    }
+    if (novel.threads.length) {
+      text += '\n未回收伏笔：\n' + novel.threads.map((thread) => `- ${thread.title}${thread.setupChapter ? '（埋于 ' + thread.setupChapter + '）' : ''}`).join('\n')
+    }
+    if (novel.hits.length) {
+      text += '\n相关章节片段：\n'
+      novel.hits.forEach((hit, index) => {
+        text += `\n[章节${index + 1}]《${hit.title}》第${hit.chapterSeq || '?'}章 §${hit.seq}${hit.heading ? ' ' + hit.heading : ''}\n${hit.content.slice(0, 2200)}\n`
+      })
+    }
   }
   if (paperHits.length) {
     text += '\n\n下面是本机论文库检索到的相关片段。回答论文问题时优先依据这些片段；引用时在句末标 [标题 §序号]，不要编造片段没写的结论。\n'
@@ -1388,14 +1465,17 @@ async function chatSend(message) {
   const user = chatAppend('user', text)
   const history = chatMessages(18).filter((row) => row.id !== user.id).slice(-16)
   const paperHits = paperContext(text, 4)
-  const messages = [{ role: 'system', content: chatSystemPrompt(config, paperHits) }]
+  const novel = novelContext(text)
+  const messages = [{ role: 'system', content: chatSystemPrompt(config, paperHits, novel) }]
   history.forEach((row) => { if (row.role === 'user' || row.role === 'assistant') messages.push({ role: row.role, content: row.content }) })
   messages.push({ role: 'user', content: text })
   try {
     const reply = await chatModelCall(config, messages)
-    const citations = paperHits.map((hit) => ({ title: hit.title, path: hit.path, seq: hit.seq, heading: hit.heading, snippet: hit.snippet }))
+    const paperCitations = paperHits.map((hit) => ({ kind: 'paper', title: hit.title, path: hit.path, seq: hit.seq, heading: hit.heading, snippet: hit.snippet }))
+    const novelCitations = novel ? novel.hits.map((hit) => ({ kind: 'novel', title: hit.title, path: hit.path, seq: hit.seq, chapterSeq: hit.chapterSeq, heading: hit.heading, snippet: hit.snippet })) : []
+    const citations = paperCitations.concat(novelCitations).slice(0, 8)
     const assistant = chatAppend('assistant', reply, citations)
-    return { ok: true, user, assistant, citations, config: chatPublicConfig() }
+    return { ok: true, user, assistant, citations, novel: novel ? { project: novel.project.name } : null, config: chatPublicConfig() }
   } catch (error) {
     return { code: 'CHAT_MODEL_ERROR', error: fmtError(error), user }
   }
@@ -1621,6 +1701,380 @@ function paperContext(query, max = 4) {
     if (!db.prepare('SELECT COUNT(*) AS n FROM papers').get().n) return []
     return paperSearch(query, max).filter((hit) => hit.snippet)
   } catch { return [] }
+}
+
+// ── Novel mode: project, chapters, bible, consistency, chat context ───────
+function novelProjectOut(row) {
+  if (!row) return null
+  return {
+    id: Number(row.id), name: row.name, root: row.root, active: !!Number(row.active),
+    chapters: Number(row.chapters) || 0, words: Number(row.words) || 0,
+    chunkCount: Number(row.chunkCount) || 0,
+    createdAt: Number(row.createdAt) || 0, updatedAt: Number(row.updatedAt) || 0,
+  }
+}
+function novelProjects() {
+  try {
+    const rows = db.prepare(`SELECT p.*,
+        (SELECT COUNT(*) FROM novel_chapters c WHERE c.projectId = p.id) AS chapters,
+        (SELECT COALESCE(SUM(c.words),0) FROM novel_chapters c WHERE c.projectId = p.id) AS words,
+        (SELECT COUNT(*) FROM novel_chunks c JOIN novel_chapters ch ON ch.id=c.chapterId WHERE ch.projectId = p.id) AS chunkCount
+      FROM novel_projects p ORDER BY p.active DESC, p.updatedAt DESC`).all()
+    return rows.map(novelProjectOut)
+  } catch { return [] }
+}
+function novelProjectById(id) {
+  try {
+    const row = db.prepare(`SELECT p.*,
+        (SELECT COUNT(*) FROM novel_chapters c WHERE c.projectId = p.id) AS chapters,
+        (SELECT COALESCE(SUM(c.words),0) FROM novel_chapters c WHERE c.projectId = p.id) AS words,
+        (SELECT COUNT(*) FROM novel_chunks c JOIN novel_chapters ch ON ch.id=c.chapterId WHERE ch.projectId = p.id) AS chunkCount
+      FROM novel_projects p WHERE p.id = ?`).get(Number(id))
+    return novelProjectOut(row)
+  } catch { return null }
+}
+function activeNovelProject() {
+  try {
+    const row = db.prepare(`SELECT p.*,
+        (SELECT COUNT(*) FROM novel_chapters c WHERE c.projectId = p.id) AS chapters,
+        (SELECT COALESCE(SUM(c.words),0) FROM novel_chapters c WHERE c.projectId = p.id) AS words,
+        (SELECT COUNT(*) FROM novel_chunks c JOIN novel_chapters ch ON ch.id=c.chapterId WHERE ch.projectId = p.id) AS chunkCount
+      FROM novel_projects p ORDER BY p.active DESC, p.updatedAt DESC LIMIT 1`).get()
+    return novelProjectOut(row)
+  } catch { return null }
+}
+function saveNovelProject({ id, name, root } = {}) {
+  const rootPath = resolvePath(root)
+  if (!rootPath) return { error: '项目目录无效' }
+  if (!insidePath(rootPath, sources)) return { error: '小说项目目录必须在已索引的工作区里；先把上级目录加入工作区' }
+  const stat = statOrNull(rootPath)
+  if (!stat || !stat.isDirectory()) return { error: '项目目录不存在或不是目录' }
+  const title = String(name || path.basename(rootPath) || '未命名小说').trim().slice(0, 120)
+  const now = Date.now()
+  try {
+    let targetId = Number(id) || 0
+    if (!targetId) {
+      const existing = db.prepare('SELECT id FROM novel_projects WHERE root = ?').get(rootPath)
+      if (existing) targetId = Number(existing.id)
+    }
+    if (targetId) {
+      db.prepare('UPDATE novel_projects SET name=?, root=?, updatedAt=? WHERE id=?').run(title, rootPath, now, targetId)
+    } else {
+      const info = db.prepare('INSERT INTO novel_projects(name,root,active,createdAt,updatedAt) VALUES (?,?,0,?,?)').run(title, rootPath, now, now)
+      targetId = Number(info.lastInsertRowid)
+    }
+    db.prepare('UPDATE novel_projects SET active = CASE WHEN id = ? THEN 1 ELSE 0 END').run(targetId)
+    return { ok: true, project: novelProjectById(targetId), projects: novelProjects() }
+  } catch (error) { return { error: '保存小说项目失败：' + fmtError(error) } }
+}
+function activateNovelProject(id) {
+  const project = novelProjectById(id)
+  if (!project) return { error: '小说项目不存在' }
+  try {
+    db.prepare('UPDATE novel_projects SET active = CASE WHEN id = ? THEN 1 ELSE 0 END').run(Number(id))
+    return { ok: true, project: novelProjectById(id), projects: novelProjects() }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function deleteNovelProject(id) {
+  const project = novelProjectById(id)
+  if (!project) return { error: '小说项目不存在' }
+  try {
+    const chapters = db.prepare('SELECT id FROM novel_chapters WHERE projectId = ?').all(Number(id))
+    for (const chapter of chapters) deleteNovelChapterRows(Number(chapter.id))
+    db.prepare('DELETE FROM novel_characters WHERE projectId = ?').run(Number(id))
+    db.prepare('DELETE FROM novel_timeline WHERE projectId = ?').run(Number(id))
+    db.prepare('DELETE FROM novel_threads WHERE projectId = ?').run(Number(id))
+    db.prepare('DELETE FROM novel_projects WHERE id = ?').run(Number(id))
+    return { ok: true, projects: novelProjects() }
+  } catch (error) { return { error: '删除小说项目索引失败：' + fmtError(error) } }
+}
+function novelChapterOut(row) {
+  return {
+    id: Number(row.id), projectId: Number(row.projectId), path: row.path, title: row.title,
+    seq: Number(row.seq) || 0, words: Number(row.words) || 0, status: row.status || 'draft',
+    outline: row.outline || '', importedAt: Number(row.importedAt) || 0, updatedAt: Number(row.updatedAt) || 0,
+  }
+}
+function novelChapters(projectId) {
+  try {
+    return db.prepare('SELECT * FROM novel_chapters WHERE projectId = ? ORDER BY seq ASC, id ASC').all(Number(projectId)).map(novelChapterOut)
+  } catch { return [] }
+}
+function deleteNovelChapterRows(chapterId) {
+  const chunks = db.prepare('SELECT id FROM novel_chunks WHERE chapterId = ?').all(Number(chapterId))
+  for (const chunk of chunks) { try { db.prepare('DELETE FROM novel_chunks_fts WHERE rowid = ?').run(chunk.id) } catch {} }
+  db.prepare('DELETE FROM novel_chunks WHERE chapterId = ?').run(Number(chapterId))
+  db.prepare('DELETE FROM novel_chapters WHERE id = ?').run(Number(chapterId))
+}
+function novelCountWords(text) {
+  const cjk = (String(text || '').match(/[\u4e00-\u9fff]/g) || []).length
+  const latin = (String(text || '').match(/[A-Za-z0-9]+/g) || []).length
+  return cjk + latin
+}
+function novelSeqFrom(value, fallback) {
+  const raw = String(value == null ? '' : value).trim()
+  const direct = Number(raw)
+  if (Number.isFinite(direct) && direct > 0) return Math.floor(direct)
+  const match = raw.match(/第\s*(\d+)\s*[章节回]|(\d+)/)
+  if (match) { const n = Number(match[1] || match[2]); if (n > 0) return n }
+  return fallback
+}
+function novelChapterTitle(text, basename) {
+  const heading = String(text || '').match(/^\s*#{1,6}\s+(.+)$/m)
+  if (heading) return heading[1].replace(/\s+/g, ' ').trim().slice(0, 160)
+  const firstChapter = String(text || '').split('\n').map((line) => line.trim()).find((line) => /^第[一二三四五六七八九十百\d]+[章节回]/.test(line))
+  if (firstChapter && firstChapter.length <= 120) return firstChapter.slice(0, 160)
+  return paperTitleFromText(text, basename)
+}
+async function importNovelChapter(projectId, { path: rawPath, title = '', seq = null, status = 'draft', outline = '' } = {}) {
+  const project = novelProjectById(projectId)
+  if (!project) return { error: '小说项目不存在' }
+  const resolved = resolvePath(rawPath)
+  if (!resolved) return { error: '章节路径无效' }
+  if (!insidePath(resolved, [project.root])) return { error: '章节文件必须在小说的项目目录里' }
+  const stat = statOrNull(resolved)
+  if (!stat || !stat.isFile()) return { error: '章节文件不存在' }
+  const ext = extOf(resolved)
+  if (!PAPER_EXTS.has(ext)) return { error: '章节支持 DOCX / PDF / TXT / MD' }
+  if (stat.size > MAX_PAPER_BYTES) return { error: '章节文件超过 40 MB' }
+  let extracted
+  try { extracted = await extractPaperText(resolved, ext) } catch (error) { return { error: fmtError(error) } }
+  const text = normalizePaperText(extracted.text).slice(0, 6_000_000)
+  if (!text) return { error: '没有读出章节正文；扫描版 PDF 请先 OCR' }
+  const chunks = paperChunks(text)
+  if (!chunks.length) return { error: '章节切块失败' }
+  const existing = novelChapters(project.id).filter((chapter) => chapter.path === resolved)
+  const fallbackSeq = novelChapters(project.id).reduce((max, chapter) => Math.max(max, chapter.seq), 0) + 1
+  const basename = path.basename(resolved, path.extname(resolved))
+  const finalTitle = String(title || novelChapterTitle(text, basename) || basename).trim().slice(0, 160)
+  const finalSeq = novelSeqFrom(seq, novelSeqFrom(basename, fallbackSeq))
+  const words = novelCountWords(text)
+  const now = Date.now()
+  try {
+    const chapter = transactional(() => {
+      for (const old of existing) deleteNovelChapterRows(old.id)
+      const info = db.prepare('INSERT INTO novel_chapters(projectId,path,title,seq,words,status,outline,importedAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(project.id, resolved, finalTitle, finalSeq, words, String(status || 'draft').slice(0, 20), String(outline || '').slice(0, 2000), now, now)
+      const chapterId = Number(info.lastInsertRowid)
+      const insertChunk = db.prepare('INSERT INTO novel_chunks(chapterId,seq,heading,content) VALUES (?,?,?,?)')
+      const insertFts = db.prepare('INSERT INTO novel_chunks_fts(rowid,content,heading) VALUES (?,?,?)')
+      chunks.forEach((chunk, index) => {
+        const chunkInfo = insertChunk.run(chapterId, index + 1, chunk.heading || '', chunk.content)
+        insertFts.run(Number(chunkInfo.lastInsertRowid), chunk.content, chunk.heading || '')
+      })
+      db.prepare('UPDATE novel_projects SET updatedAt = ? WHERE id = ?').run(now, project.id)
+      return db.prepare('SELECT * FROM novel_chapters WHERE id = ?').get(chapterId)
+    })
+    return { ok: true, chapter: novelChapterOut(chapter), chunks: chunks.length, words, projects: novelProjects() }
+  } catch (error) { return { error: '章节入库失败：' + fmtError(error) } }
+}
+function deleteNovelChapter(projectId, id) {
+  const chapter = novelChapterById(projectId, id)
+  if (!chapter) return { error: '章节不存在' }
+  try { transactional(() => deleteNovelChapterRows(chapter.id)); return { ok: true, chapters: novelChapters(projectId) } } catch (error) { return { error: fmtError(error) } }
+}
+function novelChapterById(projectId, id) {
+  try {
+    const row = db.prepare('SELECT * FROM novel_chapters WHERE id = ? AND projectId = ?').get(Number(id), Number(projectId))
+    return row ? novelChapterOut(row) : null
+  } catch { return null }
+}
+function novelTerms(text) {
+  const query = String(text || '').trim()
+  const candidates = []
+  const add = (value) => {
+    const term = String(value || '').replace(/["'*^:()\-]/g, ' ').trim()
+    if (term && !candidates.includes(term)) candidates.push(term)
+  }
+  query.split(/\s+/).filter(Boolean).forEach((term) => {
+    add(term)
+    const cjk = term.match(/[\u4e00-\u9fff]{2,}/g) || []
+    cjk.forEach((run) => {
+      if (run.length <= 4) add(run)
+      else for (let i = 0; i < run.length - 1; i += 1) add(run.slice(i, i + 2))
+    })
+    ;(term.match(/[A-Za-z0-9_]{2,}/g) || []).forEach(add)
+  })
+  return candidates.slice(0, 16)
+}
+function novelSearch(projectId, text = '', limit = 12) {
+  const project = novelProjectById(projectId)
+  if (!project) return []
+  const terms = novelTerms(text)
+  if (!terms.length) return []
+  const max = Math.max(1, Math.min(30, Number(limit) || 12))
+  try {
+    const match = terms.map((term) => `"${term.replace(/"/g, '')}"*`).join(' OR ')
+    const rows = db.prepare(`SELECT c.id, c.chapterId, c.seq, c.heading, c.content, ch.title AS chapterTitle, ch.path, ch.seq AS chapterSeq,
+        snippet(novel_chunks_fts, 0, '[[H]]', '[[/H]]', '…', 30) AS snippet, bm25(novel_chunks_fts) AS score
+      FROM novel_chunks_fts JOIN novel_chunks c ON c.id = novel_chunks_fts.rowid
+      JOIN novel_chapters ch ON ch.id = c.chapterId
+      WHERE novel_chunks_fts MATCH ? AND ch.projectId = ? ORDER BY score LIMIT ?`).all(match, project.id, max)
+    if (rows.length) return rows.map((row) => ({ ...row, projectId: project.id, kind: 'novel' }))
+  } catch {}
+  const likeTerms = terms.slice(0, 8)
+  const where = likeTerms.map(() => "c.content LIKE ? ESCAPE '\\'").join(' OR ')
+  const params = likeTerms.map((term) => `%${term.replace(/[\\%_]/g, '\\$&')}%`)
+  const rows = db.prepare(`SELECT c.id, c.chapterId, c.seq, c.heading, c.content, ch.title AS chapterTitle, ch.path, ch.seq AS chapterSeq,
+      substr(c.content,1,240) AS snippet, 0 AS score
+    FROM novel_chunks c JOIN novel_chapters ch ON ch.id = c.chapterId
+    WHERE ch.projectId = ? AND (${where}) ORDER BY c.id DESC LIMIT ?`).all(project.id, ...params, max)
+  return rows.map((row) => ({ ...row, projectId: project.id, kind: 'novel' }))
+}
+function novelCharacters(projectId) {
+  try {
+    return db.prepare('SELECT * FROM novel_characters WHERE projectId = ? ORDER BY id ASC').all(Number(projectId)).map((row) => ({
+      id: Number(row.id), projectId: Number(row.projectId), name: row.name, aliases: row.aliases || '',
+      role: row.role || '', description: row.description || '', status: row.status || '',
+      createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt),
+    }))
+  } catch { return [] }
+}
+function saveNovelCharacter({ id, projectId, name, aliases = '', role = '', description = '', status = '' } = {}) {
+  const project = novelProjectById(projectId)
+  if (!project) return { error: '小说项目不存在' }
+  const finalName = String(name || '').trim().slice(0, 80)
+  if (!finalName) return { error: '角色名不能为空' }
+  const now = Date.now()
+  try {
+    if (Number(id)) {
+      db.prepare('UPDATE novel_characters SET name=?, aliases=?, role=?, description=?, status=?, updatedAt=? WHERE id=? AND projectId=?')
+        .run(finalName, String(aliases || '').slice(0, 500), String(role || '').slice(0, 120), String(description || '').slice(0, 3000), String(status || '').slice(0, 80), now, Number(id), project.id)
+    } else {
+      db.prepare('INSERT INTO novel_characters(projectId,name,aliases,role,description,status,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?)')
+        .run(project.id, finalName, String(aliases || '').slice(0, 500), String(role || '').slice(0, 120), String(description || '').slice(0, 3000), String(status || '').slice(0, 80), now, now)
+    }
+    return { ok: true, characters: novelCharacters(project.id) }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function deleteNovelCharacter({ id, projectId } = {}) {
+  try { db.prepare('DELETE FROM novel_characters WHERE id=? AND projectId=?').run(Number(id), Number(projectId)); return { ok: true, characters: novelCharacters(projectId) } } catch (error) { return { error: fmtError(error) } }
+}
+function novelTimeline(projectId) {
+  try {
+    return db.prepare("SELECT * FROM novel_timeline WHERE projectId=? ORDER BY CASE WHEN sortKey='' THEN 1 ELSE 0 END, sortKey ASC, id ASC").all(Number(projectId)).map((row) => ({
+      id: Number(row.id), projectId: Number(row.projectId), sortKey: row.sortKey || '', title: row.title, description: row.description || '', chapter: row.chapter || '',
+      createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt),
+    }))
+  } catch { return [] }
+}
+function saveNovelTimeline({ id, projectId, sortKey = '', title, description = '', chapter = '' } = {}) {
+  const project = novelProjectById(projectId)
+  if (!project) return { error: '小说项目不存在' }
+  const finalTitle = String(title || '').trim().slice(0, 160)
+  if (!finalTitle) return { error: '时间线标题不能为空' }
+  const now = Date.now()
+  try {
+    if (Number(id)) {
+      db.prepare('UPDATE novel_timeline SET sortKey=?,title=?,description=?,chapter=?,updatedAt=? WHERE id=? AND projectId=?')
+        .run(String(sortKey || '').slice(0, 80), finalTitle, String(description || '').slice(0, 3000), String(chapter || '').slice(0, 120), now, Number(id), project.id)
+    } else {
+      db.prepare('INSERT INTO novel_timeline(projectId,sortKey,title,description,chapter,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)')
+        .run(project.id, String(sortKey || '').slice(0, 80), finalTitle, String(description || '').slice(0, 3000), String(chapter || '').slice(0, 120), now, now)
+    }
+    return { ok: true, timeline: novelTimeline(project.id) }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function deleteNovelTimeline({ id, projectId } = {}) {
+  try { db.prepare('DELETE FROM novel_timeline WHERE id=? AND projectId=?').run(Number(id), Number(projectId)); return { ok: true, timeline: novelTimeline(projectId) } } catch (error) { return { error: fmtError(error) } }
+}
+function novelThreads(projectId) {
+  try {
+    return db.prepare('SELECT * FROM novel_threads WHERE projectId=? ORDER BY CASE status WHEN \'open\' THEN 0 ELSE 1 END, id ASC').all(Number(projectId)).map((row) => ({
+      id: Number(row.id), projectId: Number(row.projectId), title: row.title, status: row.status || 'open',
+      setupChapter: row.setupChapter || '', payoffChapter: row.payoffChapter || '', notes: row.notes || '',
+      createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt),
+    }))
+  } catch { return [] }
+}
+function saveNovelThread({ id, projectId, title, status = 'open', setupChapter = '', payoffChapter = '', notes = '' } = {}) {
+  const project = novelProjectById(projectId)
+  if (!project) return { error: '小说项目不存在' }
+  const finalTitle = String(title || '').trim().slice(0, 160)
+  if (!finalTitle) return { error: '伏笔标题不能为空' }
+  const finalStatus = String(status || 'open') === 'paid' ? 'paid' : 'open'
+  const now = Date.now()
+  try {
+    if (Number(id)) {
+      db.prepare('UPDATE novel_threads SET title=?,status=?,setupChapter=?,payoffChapter=?,notes=?,updatedAt=? WHERE id=? AND projectId=?')
+        .run(finalTitle, finalStatus, String(setupChapter || '').slice(0, 120), String(payoffChapter || '').slice(0, 120), String(notes || '').slice(0, 3000), now, Number(id), project.id)
+    } else {
+      db.prepare('INSERT INTO novel_threads(projectId,title,status,setupChapter,payoffChapter,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?)')
+        .run(project.id, finalTitle, finalStatus, String(setupChapter || '').slice(0, 120), String(payoffChapter || '').slice(0, 120), String(notes || '').slice(0, 3000), now, now)
+    }
+    return { ok: true, threads: novelThreads(project.id) }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function deleteNovelThread({ id, projectId } = {}) {
+  try { db.prepare('DELETE FROM novel_threads WHERE id=? AND projectId=?').run(Number(id), Number(projectId)); return { ok: true, threads: novelThreads(projectId) } } catch (error) { return { error: fmtError(error) } }
+}
+function novelConsistency(projectId) {
+  const project = novelProjectById(projectId)
+  if (!project) return { error: '小说项目不存在' }
+  const characters = novelCharacters(project.id)
+  const chapters = novelChapters(project.id)
+  const rows = db.prepare('SELECT c.chapterId, c.content, ch.title, ch.seq FROM novel_chunks c JOIN novel_chapters ch ON ch.id=c.chapterId WHERE ch.projectId=? ORDER BY ch.seq, c.seq').all(project.id)
+  const registered = new Set()
+  characters.forEach((char) => {
+    registered.add(char.name)
+    char.aliases.split(/[,，、;；/\s]+/).filter(Boolean).forEach((alias) => registered.add(alias))
+  })
+  const charStats = characters.map((char) => {
+    const names = [char.name].concat(char.aliases.split(/[,，、;；/\s]+/).filter(Boolean))
+    const hits = []
+    rows.forEach((row) => {
+      const content = String(row.content || '')
+      if (names.some((name) => name && content.includes(name))) {
+        if (!hits.some((hit) => hit.chapterId === row.chapterId)) hits.push({ chapterId: row.chapterId, title: row.title, seq: row.seq })
+      }
+    })
+    return { id: char.id, name: char.name, aliases: char.aliases, chapters: hits, missingAlias: char.aliases ? false : true }
+  })
+  const stop = new Set(['他们', '我们', '自己', '什么', '这个', '那个', '时候', '已经', '知道', '看着', '说道', '问道', '笑道', '点头', '摇头', '皱眉', '沉默', '忽然', '然后', '如果', '因为', '所以', '但是', '只是', '一个', '没有', '不是', '可以', '这里', '那里', '心里', '声音'])
+  const candidates = new Map()
+  rows.forEach((row) => {
+    const text = String(row.content || '')
+    const matches = text.match(/[\u4e00-\u9fff]{2,4}(?=(?:说|道|问|答|喊|叫|笑|点头|摇头|皱眉|沉声|低声道|轻声道))/g) || []
+    matches.forEach((name) => {
+      if (registered.has(name) || stop.has(name)) return
+      const item = candidates.get(name) || { name, count: 0, sample: '' }
+      item.count += 1
+      if (!item.sample) item.sample = row.title
+      candidates.set(name, item)
+    })
+  })
+  const openThreads = novelThreads(project.id).filter((thread) => thread.status === 'open')
+  const timeline = novelTimeline(project.id)
+  const seenKeys = new Set()
+  const timelineIssues = []
+  timeline.forEach((event) => {
+    if (event.sortKey && seenKeys.has(event.sortKey)) timelineIssues.push({ type: 'duplicate-date', title: event.title, sortKey: event.sortKey })
+    if (event.sortKey) seenKeys.add(event.sortKey)
+  })
+  return {
+    ok: true, project,
+    stats: { characters: characters.length, chapters: chapters.length, chunks: rows.length, openThreads: openThreads.length, words: chapters.reduce((sum, ch) => sum + ch.words, 0) },
+    characters: charStats,
+    candidates: Array.from(candidates.values()).filter((item) => item.count >= 2).sort((a, b) => b.count - a.count).slice(0, 20),
+    openThreads,
+    timelineIssues,
+  }
+}
+function novelContext(query) {
+  const project = activeNovelProject()
+  if (!project) return null
+  const hits = novelSearch(project.id, query, 4).map((hit) => ({
+    kind: 'novel', title: hit.chapterTitle || '未命名章节', chapterId: hit.chapterId,
+    chapterSeq: Number(hit.chapterSeq) || 0, path: hit.path, seq: Number(hit.seq) || 0,
+    heading: hit.heading || '', snippet: String(hit.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 500),
+    content: String(hit.content || '').slice(0, 2400),
+  }))
+  return {
+    project,
+    hits,
+    characters: novelCharacters(project.id).slice(0, 10),
+    threads: novelThreads(project.id).filter((thread) => thread.status === 'open').slice(0, 6),
+  }
 }
 
 function parseImportFile(file) {
@@ -2456,6 +2910,97 @@ const server = http.createServer(async (req, res) => {
       const q = url.searchParams.get('q') || ''
       const limit = Number(url.searchParams.get('limit')) || 12
       return json(res, 200, { ok: true, hits: paperSearch(q, limit) })
+    }
+    if (p === '/api/novel' && req.method === 'GET') {
+      return json(res, 200, { ok: true, projects: novelProjects(), active: activeNovelProject() })
+    }
+    if (p === '/api/novel/project' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = saveNovelProject(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/project/active' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = activateNovelProject(body.id)
+      return result.error ? fail(res, 404, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/project/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = deleteNovelProject(body.id)
+      return result.error ? fail(res, 404, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/chapters' && req.method === 'GET') {
+      return json(res, 200, { ok: true, chapters: novelChapters(url.searchParams.get('projectId')) })
+    }
+    if (p === '/api/novel/chapters/import' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = await importNovelChapter(body.projectId, body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/chapters/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = deleteNovelChapter(body.projectId, body.id)
+      return result.error ? fail(res, 404, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/search' && req.method === 'GET') {
+      const projectId = url.searchParams.get('projectId')
+      const q = url.searchParams.get('q') || ''
+      const limit = Number(url.searchParams.get('limit')) || 20
+      return json(res, 200, { ok: true, hits: novelSearch(projectId, q, limit) })
+    }
+    if (p === '/api/novel/characters' && req.method === 'GET') {
+      return json(res, 200, { ok: true, characters: novelCharacters(url.searchParams.get('projectId')) })
+    }
+    if (p === '/api/novel/characters/save' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = saveNovelCharacter(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/characters/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = deleteNovelCharacter(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/timeline' && req.method === 'GET') {
+      return json(res, 200, { ok: true, timeline: novelTimeline(url.searchParams.get('projectId')) })
+    }
+    if (p === '/api/novel/timeline/save' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = saveNovelTimeline(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/timeline/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = deleteNovelTimeline(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/threads' && req.method === 'GET') {
+      return json(res, 200, { ok: true, threads: novelThreads(url.searchParams.get('projectId')) })
+    }
+    if (p === '/api/novel/threads/save' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = saveNovelThread(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/threads/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = deleteNovelThread(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/novel/check' && req.method === 'GET') {
+      const result = novelConsistency(url.searchParams.get('projectId'))
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
     }
     if (p === '/api/organize/suggestions' && req.method === 'GET') {
       try { return json(res, 200, organizeSuggestions()) } catch (error) { return fail(res, 500, '读取整理建议失败：' + fmtError(error)) }

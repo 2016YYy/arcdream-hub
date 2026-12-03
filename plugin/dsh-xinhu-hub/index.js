@@ -8,7 +8,7 @@
  *   - 从 GitHub Release 自动检查并更新 Hub（SHA256 校验，失败回滚）
  *
  * 不读取 DSH 会话/账号/密钥；不修改 DSH profile。
- * 版本：1.0.2
+ * 版本：1.0.3
  */
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 export const inject = ['tools', 'systemPrompt']
 
-const PLUGIN_VERSION = '1.0.2'
+const PLUGIN_VERSION = '1.0.3'
 const PACKAGE_DIR = path.dirname(fileURLToPath(import.meta.url))
 const CONFIG_FILE = path.join(PACKAGE_DIR, 'config.json')
 const PAYLOAD_DIR = path.join(PACKAGE_DIR, 'payload')
