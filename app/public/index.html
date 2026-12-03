@@ -792,7 +792,7 @@
     <div class="onboard-manual">
       <label for="onboardPath">也可以直接粘贴一个目录路径加入：</label>
       <div class="row">
-        <input id="onboardPath" placeholder="例如 D:\deepseek\工作区\项目A" autocomplete="off" spellcheck="false">
+        <input id="onboardPath" placeholder="例如 D:\Projects\Demo" autocomplete="off" spellcheck="false">
         <button class="btn" id="onboardAddPath" type="button">加入</button>
       </div>
       <p>加入后会出现在上面的列表里并自动勾选；只加入、不立即索引，点“开始使用”后才建索引。</p>
@@ -1900,7 +1900,7 @@
         askPrompt('添加工作区', '粘贴一个要索引的文件夹绝对路径。加入后会开始建立索引。', '').then(function (p) {
           if (!p) return;
           p = String(p).trim();
-          if (!isAbsPath(p)) { toast('请输入完整的绝对路径，例如 D:\\deepseek\\工作区\\项目A', 'error'); return; }
+          if (!isAbsPath(p)) { toast('请输入完整的绝对路径，例如 D:\\Projects\\Demo', 'error'); return; }
           var btn = $('addWorkspace');
           setBtnBusy(btn, true, '添加中…');
           post('/api/workspaces', { path: p }).then(function (res) {

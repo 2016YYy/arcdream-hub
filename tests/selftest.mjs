@@ -3,7 +3,7 @@
  * XINHU 数字中枢 v0.9.24 · 离线自检脚本（零第三方依赖）
  *
  * 设计原则：不碰真实工作区。
- * - 把整个包复制到临时目录（默认 C:\arc-town-run\hub-selftest-*），只在副本里启动服务；
+ * - 把整个包复制到临时目录（默认 %TEMP%\xinhu-selftest-*），只在副本里启动服务；
  * - 服务端口从 4822 起找空闲端口，仅监听 127.0.0.1；
  * - 测试夹具都建在临时目录里，并把副本的 data/sources-v0922.json 预置成夹具路径，
  *   因此不会去索引 默认工作区、桌面、文档、下载；
@@ -15,7 +15,7 @@
  *   node tests/selftest.mjs --keep         # 保留临时目录（排查用）
  *   node tests/selftest.mjs --no-zip       # 跳过打包/zip 检查
  *   node tests/selftest.mjs --zip-only <zip 路径>   # 只校验一个现成 zip
- *   node tests/selftest.mjs --port 4822 --base C:\arc-town-run
+ *   node tests/selftest.mjs --port 4822 --base %TEMP%\xinhu-selftest
  *
  * 退出码：0 = 全部通过；1 = 有失败项。
  */
@@ -628,7 +628,7 @@ async function main() {
 }
 
 function resolveBaseDir() {
-  const candidates = [opts.base, process.env.XINHU_SELFTEST_BASE, 'C:\\arc-town-run', os.tmpdir()]
+  const candidates = [opts.base, process.env.XINHU_SELFTEST_BASE, os.tmpdir()]
   for (const candidate of candidates) {
     if (!candidate) continue
     try {
@@ -664,7 +664,7 @@ function printHelp() {
   log('  --keep            保留临时目录与报告（默认全绿时清理）')
   log('  --no-zip          跳过打包与 zip 检查')
   log('  --port <n>        服务起始端口，默认 4822')
-  log('  --base <dir>      临时目录根，默认 C:\\arc-town-run')
+  log('  --base <dir>      临时目录根，默认系统临时目录')
   log('  --zip-only <zip>  只校验指定 zip，不启动服务')
   log('  -h, --help        显示帮助')
   log('')
