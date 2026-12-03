@@ -1,19 +1,19 @@
-# XINHU Digital Hub v1.0.3 - release package builder.
+# XINHU Digital Hub v1.0.4 - release package builder.
 # ASCII-only on purpose: Windows PowerShell 5.1 reads .ps1 files with the
 # system ANSI codepage, so non-ASCII source text could be garbled.
 #
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1 -OutputPath C:\somewhere\XINHU-Hub-1.0.3.zip
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1 -OutputPath C:\somewhere\XINHU-Hub-1.0.4.zip
 #
 # Defaults:
 #   package root = parent directory of tests\
-#   output       = <parent of package root>\XINHU-Hub-1.0.3.zip
+#   output       = <parent of package root>\XINHU-Hub-1.0.4.zip
 #
 # Excluded from the release zip:
 #   data\ (runtime index / memory), VCS dirs, cache dirs,
 #   *.zip *.log *.tmp *.bak, *.sqlite / *.db, OS junk files.
-# node_modules\ is INCLUDED because v1.0.3 ships the offline PDF/DOCX
+# node_modules\ is INCLUDED because v1.0.4 ships the offline PDF/DOCX
 # extractors; the package is still fully standalone after unzipping.
 # The script writes the zip, then re-opens it and refuses to finish if any
 # data/ database file somehow made it in.
@@ -45,8 +45,8 @@ $pkg = Get-Content -LiteralPath $pkgJsonPath -Raw -Encoding UTF8 | ConvertFrom-J
 if ($null -eq $pkg.version) {
   throw "package.json has no version field"
 }
-if ($pkg.version -ne '1.0.3') {
-  throw "Unexpected package version '$($pkg.version)'; expected 1.0.3"
+if ($pkg.version -ne '1.0.4') {
+  throw "Unexpected package version '$($pkg.version)'; expected 1.0.4"
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {

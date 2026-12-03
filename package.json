@@ -1,9 +1,9 @@
 {
   "name": "xinhu-digital-hub",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
-  "description": "XINHU 数字中枢 v1.0.3 · 星云首页 + 文件、工作区、记忆、整理、弧梦互通桥与单线程聊天，独立运行，不接入 DSH。",
+  "description": "XINHU 数字中枢 v1.0.4 · 可通过 DSH 工具直接调用：文件/论文/小说/单线程聊天检索；星云首页仅作可选可视化。",
   "homepage": "https://www.xinhuwangluo.com",
   "author": "XINHU · www.xinhuwangluo.com",
   "license": "MIT",

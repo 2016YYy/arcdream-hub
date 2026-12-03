@@ -9,13 +9,11 @@ data/
 *.7z
 *.rar
 
-# dependencies / local config
 node_modules/
 plugin/**/config.json
 .env
 .env.*
 
-# editor / OS / temp
 dist/
 coverage/
 temp/

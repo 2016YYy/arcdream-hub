@@ -8,7 +8,7 @@
  *   - 从 GitHub Release 自动检查并更新 Hub（SHA256 校验，失败回滚）
  *
  * 不读取 DSH 会话/账号/密钥；不修改 DSH profile。
- * 版本：1.0.3
+ * 版本：1.0.4
  */
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 export const inject = ['tools', 'systemPrompt']
 
-const PLUGIN_VERSION = '1.0.3'
+const PLUGIN_VERSION = '1.0.4'
 const PACKAGE_DIR = path.dirname(fileURLToPath(import.meta.url))
 const CONFIG_FILE = path.join(PACKAGE_DIR, 'config.json')
 const PAYLOAD_DIR = path.join(PACKAGE_DIR, 'payload')
@@ -33,6 +33,8 @@ const DEFAULT_CONFIG = {
   updateIntervalHours: 6,
   assetPattern: '^XINHU-Hub-.*\\.zip$',
   allowUnverified: false,
+  captureChat: true,
+  threadContextLimit: 8,
   legacyHubRoot: '',
   legacyWorkspaceRoot: '',
 }
@@ -54,6 +56,9 @@ const state = {
   latest: null,
   update: { status: 'idle', error: '', appliedAt: 0, pending: null },
   lastError: '',
+  threadQueue: [],
+  threadFlushing: false,
+  threadDropped: 0,
 }
 
 function loadConfig() {
@@ -68,6 +73,8 @@ function loadConfig() {
   cfg.updateIntervalHours = Math.max(1, Math.min(168, Number(cfg.updateIntervalHours) || 6))
   cfg.autoUpdate = cfg.autoUpdate !== false
   cfg.allowUnverified = cfg.allowUnverified === true
+  cfg.captureChat = cfg.captureChat !== false
+  cfg.threadContextLimit = Math.max(4, Math.min(30, Number(cfg.threadContextLimit) || 12))
   cfg.githubRepo = String(cfg.githubRepo || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '')
   try { cfg.assetPattern = new RegExp(String(cfg.assetPattern || DEFAULT_CONFIG.assetPattern), 'i') } catch { cfg.assetPattern = /^XINHU-Hub-.*\.zip$/i }
   state.config = cfg
@@ -497,6 +504,162 @@ async function bridgeOpen(target) {
   await ensureHub()
   return hubFetch('/api/bridge/open', { method: 'POST', body: JSON.stringify({ path: target }) }, 5000)
 }
+
+/* ---------- DSH-native tools: compact retrieval + single-thread archive ---------- */
+function contentText(value) {
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return ''
+  return value.map((block) => {
+    if (!block || typeof block !== 'object') return ''
+    if (block.type === 'text') return String(block.text || '')
+    return ''
+  }).join('')
+}
+function messageText(message) {
+  if (!message || typeof message !== 'object') return ''
+  return contentText(message.content).trim()
+}
+function sessionWorkspace(session) {
+  try {
+    const cwd = session && session.header && session.header.cwd
+    if (cwd) return String(cwd)
+  } catch {}
+  return String(process.cwd())
+}
+function enqueueThreadMessage(entry) {
+  if (!state.config || state.config.captureChat === false) return
+  if (!entry || !entry.content) return
+  state.threadQueue.push(entry)
+  if (state.threadQueue.length > 80) {
+    state.threadDropped += state.threadQueue.length - 80
+    state.threadQueue.splice(0, state.threadQueue.length - 80)
+  }
+  void flushThreadQueue()
+}
+async function flushThreadQueue() {
+  if (state.threadFlushing) return
+  state.threadFlushing = true
+  try {
+    while (state.threadQueue.length) {
+      const entry = state.threadQueue.shift()
+      try {
+        await fetch(state.hubUrl + '/api/thread/append', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(entry),
+          signal: AbortSignal.timeout(3000),
+        })
+      } catch {}
+    }
+  } finally { state.threadFlushing = false }
+}
+function compactRow(row, chars = 360) {
+  return {
+    path: row.path || '', name: row.name || '', ext: row.ext || '',
+    size: Number(row.size) || 0, mtime: Number(row.mtime) || 0,
+    preview: String(row.preview || row.snippet || '').replace(/\[\[H\]\]|\[\[\/H\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, chars),
+  }
+}
+async function toolFileSearchGet(q, limit = 8) {
+  await ensureHub()
+  const data = await hubFetch('/api/search?' + new URLSearchParams({ q, limit: String(limit) }), {}, 8000)
+  return { ok: true, rows: (data.rows || []).map((row) => compactRow(row, 300)), total: data.total, mode: data.mode }
+}
+async function toolFileRead(file, maxChars = 6000) {
+  await ensureHub()
+  const data = await hubFetch('/api/file?' + new URLSearchParams({ path: file }), {}, 8000)
+  if (data.kind && data.rawUrl) return { ok: true, path: data.path, kind: data.kind, size: data.size, binary: true, hint: '二进制/Office/PDF 文件不返回正文；论文请用 xinhu_papers_search，小说请用 xinhu_novel_search。' }
+  return { ok: true, path: data.path || file, kind: data.kind, size: data.size, truncated: !!data.truncated || String(data.text || '').length > maxChars, text: String(data.text || '').slice(0, maxChars) }
+}
+async function toolPaperSearch(q, limit = 8) {
+  await ensureHub()
+  const data = await hubFetch('/api/papers/search?' + new URLSearchParams({ q, limit: String(limit) }), {}, 12000)
+  return {
+    ok: true,
+    hits: (data.hits || []).map((hit) => ({
+      title: hit.title, path: hit.path, seq: hit.seq, heading: hit.heading,
+      snippet: String(hit.snippet || '').replace(/\[\[H\]\]|\[\[\/H\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 500),
+    })),
+    note: '只返回命中片段；需要原文再用 xinhu_hub_open 或文件工具打开。',
+  }
+}
+async function toolNovelContext() {
+  await ensureHub()
+  const base = await hubFetch('/api/novel', {}, 8000)
+  const project = base.active
+  if (!project) return { ok: true, project: null, hint: '还没有小说项目；在 Hub 的小说模式里绑定。' }
+  const [chapters, characters, threads] = await Promise.all([
+    hubFetch('/api/novel/chapters?projectId=' + encodeURIComponent(project.id), {}, 8000),
+    hubFetch('/api/novel/characters?projectId=' + encodeURIComponent(project.id), {}, 8000),
+    hubFetch('/api/novel/threads?projectId=' + encodeURIComponent(project.id), {}, 8000),
+  ])
+  return {
+    ok: true,
+    project: { id: project.id, name: project.name, root: project.root, chapters: project.chapters, words: project.words },
+    chapters: (chapters.chapters || []).slice(-8).map((chapter) => ({ id: chapter.id, seq: chapter.seq, title: chapter.title, words: chapter.words, status: chapter.status })),
+    characters: (characters.characters || []).slice(0, 10).map((character) => ({ name: character.name, aliases: character.aliases, role: character.role, status: character.status, description: String(character.description || '').slice(0, 300) })),
+    openThreads: (threads.threads || []).filter((thread) => thread.status === 'open').slice(0, 8),
+  }
+}
+async function toolNovelSearch(q, limit = 8) {
+  await ensureHub()
+  const base = await hubFetch('/api/novel', {}, 8000)
+  const project = base.active
+  if (!project) return { ok: false, error: '还没有小说项目' }
+  const data = await hubFetch('/api/novel/search?' + new URLSearchParams({ projectId: String(project.id), q, limit: String(limit) }), {}, 12000)
+  return {
+    ok: true, project: project.name,
+    hits: (data.hits || []).map((hit) => ({
+      chapterTitle: hit.chapterTitle, chapterSeq: hit.chapterSeq, path: hit.path,
+      snippet: String(hit.snippet || '').replace(/\[\[H\]\]|\[\[\/H\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 500),
+    })),
+  }
+}
+async function toolThreadContext(workspace = '', limit = 12) {
+  await ensureHub()
+  return hubFetch('/api/thread/context?' + new URLSearchParams({ workspace, limit: String(limit) }), {}, 8000)
+}
+async function toolThreadSearch(workspace = '', q = '', limit = 10) {
+  await ensureHub()
+  return hubFetch('/api/thread/search?' + new URLSearchParams({ workspace, q, limit: String(limit) }), {}, 8000)
+}
+async function toolThreadAppend(args = {}) {
+  await ensureHub()
+  return hubFetch('/api/thread/append', { method: 'POST', body: JSON.stringify(args) }, 8000)
+}
+function isInternalUserText(text) {
+  const value = String(text || '').trim()
+  if (!value) return true
+  return /^Current runtime context\./i.test(value) ||
+    /^Time sampled while preparing/i.test(value) ||
+    /^<system-reminder>/i.test(value) ||
+    /^# AGENTS\.md/i.test(value) ||
+    /^You are a delegated subagent/i.test(value) ||
+    /^A skill is a reusable/i.test(value) ||
+    /^Current DeepSeek Harness implementation checkout/i.test(value) ||
+    /^Background subagent .* finished/i.test(value)
+}
+function onSessionEvent(session, event) {
+  try {
+    if (!state.config || state.config.captureChat === false) return
+    if (!event || (event.type !== 'user/message' && event.type !== 'assistant/message')) return
+    try {
+      if (session && session.header && (session.header.parentSession || session.header.origin === 'subagent')) return
+    } catch {}
+    const message = event.type === 'assistant/message' ? event.data && event.data.message : event.data
+    const content = messageText(message).slice(0, 8000)
+    if (!content) return
+    if (event.type === 'user/message' && isInternalUserText(content)) return
+    enqueueThreadMessage({
+      workspace: sessionWorkspace(session),
+      sessionId: String((session && session.id) || ''),
+      role: event.type === 'assistant/message' ? 'assistant' : 'user',
+      content,
+    })
+  } catch (error) {
+    state.lastError = fmtError(error)
+  }
+}
 async function hubStatus() {
   const started = await startHub()
   await ensureOnboarding(started)
@@ -514,7 +677,7 @@ async function hubStatus() {
     bridge,
     update: state.update,
     latest: state.latest ? { version: state.latest.version, tag: state.latest.tag, asset: state.latest.asset && state.latest.asset.name } : null,
-    tools: ['xinhu_hub_status', 'xinhu_hub_open', 'xinhu_hub_update', 'xinhu_bridge_route', 'xinhu_bridge_search', 'xinhu_bridge_recall', 'xinhu_bridge_import', 'xinhu_bridge_remember', 'xinhu_bridge_read', 'xinhu_bridge_open'],
+    tools: ['xinhu_hub_status', 'xinhu_hub_open', 'xinhu_hub_update', 'xinhu_thread_context', 'xinhu_thread_search', 'xinhu_thread_append', 'xinhu_files_search', 'xinhu_file_read', 'xinhu_papers_search', 'xinhu_novel_context', 'xinhu_novel_search', 'xinhu_bridge_route', 'xinhu_bridge_search', 'xinhu_bridge_recall', 'xinhu_bridge_import', 'xinhu_bridge_remember', 'xinhu_bridge_read', 'xinhu_bridge_open'],
   }
 }
 
@@ -545,6 +708,112 @@ const TOOLS = [
     description: '检查并安装 XINHU Hub 更新。来源是插件配置里的 GitHub Release；只接受带 SHA256 digest 的包，失败会回滚。',
     parameters: { type: 'object', properties: { apply: { type: 'boolean', description: 'true=发现新版就安装；false=只检查' } }, additionalProperties: false },
     async execute(args = {}) { return await checkForUpdate({ apply: args.apply === true }) },
+  },
+  {
+    name: 'xinhu_thread_context',
+    description: 'DSH 单线程模式：读取某个工作区最近的对话摘要/最近消息（默认自动捕获 DSH 会话）。只回紧凑内容，避免把全部历史塞进上下文。',
+    parameters: {
+      type: 'object',
+      properties: {
+        workspace: { type: 'string', description: '工作区绝对路径；空则取最近有记录的工作区', maxLength: 1000 },
+        limit: { type: 'integer', minimum: 1, maximum: 30, description: '最近消息条数，默认 12' },
+      },
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolThreadContext(String(args.workspace || ''), args.limit || state.config.threadContextLimit) },
+  },
+  {
+    name: 'xinhu_thread_search',
+    description: '在单线程聊天存档里搜旧话题，只返回命中片段和角色/时间，不返回整段历史。',
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', minLength: 1, maxLength: 300 },
+        workspace: { type: 'string', description: '工作区绝对路径，可空', maxLength: 1000 },
+        limit: { type: 'integer', minimum: 1, maximum: 30 },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolThreadSearch(String(args.workspace || ''), String(args.q || ''), args.limit || 10) },
+  },
+  {
+    name: 'xinhu_thread_append',
+    description: '手动把一条聊天记录写进单线程存档；正常情况下插件会自动捕获 DSH 的 user/assistant 消息，只有需要补录时调用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        workspace: { type: 'string', minLength: 1, maxLength: 1000 },
+        role: { type: 'string', enum: ['user', 'assistant'] },
+        content: { type: 'string', minLength: 1, maxLength: 8000 },
+        sessionId: { type: 'string', maxLength: 200 },
+      },
+      required: ['workspace', 'role', 'content'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolThreadAppend(args) },
+  },
+  {
+    name: 'xinhu_files_search',
+    description: '在 Hub 已索引的工作区里搜文件名/路径/正文，返回紧凑结果（路径+短预览），不要先读整份文件。',
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', minLength: 1, maxLength: 300 },
+        limit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolFileSearchGet(String(args.q || ''), args.limit || 8) },
+  },
+  {
+    name: 'xinhu_file_read',
+    description: '读取已索引工作区里的文本文件，默认最多 6000 字；只读需要的片段，避免整份长文进上下文。',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', minLength: 1, maxLength: 1000 },
+        maxChars: { type: 'integer', minimum: 300, maximum: 20000 },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolFileRead(String(args.path || ''), args.maxChars || 6000) },
+  },
+  {
+    name: 'xinhu_papers_search',
+    description: '在论文库里搜片段（PDF/DOCX/TXT/MD 已入库后），返回论文名、章节、短片段和出处。',
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', minLength: 1, maxLength: 300 },
+        limit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolPaperSearch(String(args.q || ''), args.limit || 8) },
+  },
+  {
+    name: 'xinhu_novel_context',
+    description: '读取当前小说项目的紧凑上下文：章节列表、角色卡、未回收伏笔。写小说/续写前先调用它，而不是扫整本小说。',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    async execute() { return await toolNovelContext() },
+  },
+  {
+    name: 'xinhu_novel_search',
+    description: '在当前小说项目里搜章节片段，返回章节名、序号、短片段和原文路径。',
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', minLength: 1, maxLength: 300 },
+        limit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+      required: ['q'],
+      additionalProperties: false,
+    },
+    async execute(args = {}) { return await toolNovelSearch(String(args.q || ''), args.limit || 8) },
   },
   {
     name: 'xinhu_bridge_route',
@@ -643,8 +912,15 @@ export function apply(ctx) {
     disposers.push(ctx.systemPrompt.section({
       name: 'xinhu-hub-bridge',
       order: 855,
-      text: () => 'XINHU 数字中枢 / 弧梦互通桥已由 dsh-xinhu-hub 插件托管（默认 http://127.0.0.1:4787）。需要跨工作区找文件/认路/翻共用记忆时，优先用 xinhu_bridge_route、xinhu_bridge_search、xinhu_bridge_recall、xinhu_bridge_read；只有用户明确说“记住”时才调用 xinhu_bridge_remember。Hub 更新走 GitHub Release 自动检查，失败会回滚。',
+      text: () => 'XINHU 数字中枢已作为 DSH 工具接入（Hub 后台 http://127.0.0.1:4787，但操作优先直接调用工具，不要打开独立网页）：找文件用 xinhu_files_search，读片段用 xinhu_file_read（默认 6000 字），论文用 xinhu_papers_search，小说先 xinhu_novel_context 再 xinhu_novel_search，旧聊天用 xinhu_thread_context / xinhu_thread_search。单线程模式按工作区自动收纳 DSH 的 user/assistant 消息；这些工具只返回紧凑片段，不要为了回忆读取整份长文。只有用户明确说“记住”时才调用 xinhu_bridge_remember。Hub 更新走 GitHub Release 自动检查，失败会回滚。',
     }))
+  }
+  if (typeof ctx.on === 'function') {
+    try {
+      const off = ctx.on('session/event', onSessionEvent)
+      if (typeof off === 'function') disposers.push(off)
+      else if (off && typeof off.dispose === 'function') disposers.push(() => off.dispose())
+    } catch (error) { state.lastError = fmtError(error) }
   }
   const cleanup = () => {
     for (const dispose of disposers) { try { dispose && dispose() } catch {} }

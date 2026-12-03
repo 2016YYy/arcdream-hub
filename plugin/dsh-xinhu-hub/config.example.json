@@ -6,6 +6,8 @@
   "updateIntervalHours": 6,
   "assetPattern": "^XINHU-Hub-.*\\.zip$",
   "allowUnverified": false,
+  "captureChat": true,
+  "threadContextLimit": 8,
   "legacyHubRoot": "",
   "legacyWorkspaceRoot": ""
 }

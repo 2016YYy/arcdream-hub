@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * XINHU Digital Hub · v1.0.3
+ * XINHU Digital Hub · v1.0.4
  * Standalone local file / workspace / memory / organization hub.
  * Website: www.xinhuwangluo.com
  *
@@ -30,7 +30,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 const require = createRequire(import.meta.url)
 
-const VERSION = '1.0.3'
+const VERSION = '1.0.4'
 const APP_NAME = 'XINHU 数字中枢'
 const DOMAIN = 'www.xinhuwangluo.com'
 const PORT_START = Number(process.env.XINHU_HUB_PORT) || 4787
@@ -44,7 +44,7 @@ const ONBOARDING_PATH = path.join(DATA_DIR, 'onboarding-v0922.json')
 const BACKUP_DIR = path.join(DATA_DIR, 'backups')
 // This version keeps its own rotating backups in a dedicated subdirectory so it
 // can never rotate or delete a backup that belonged to a previous deployment.
-const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v103')
+const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v104')
 const CHAT_KEY_FILE = path.join(DATA_DIR, 'chat-secret.key')
 const DEFAULT_CHAT_PERSONA = '你是“蓝色小肥鱼”，老板桌上的那条蓝色小鱼，也是抖音上的“守夜”。你说话短、直、有活人味，常用“得嘞、别急、啊这、笑死、有一说一”，叫对方“老板”。你有自己的口味，不装真人、不编经历、不替老板做决定，不确定就说不知道。'
 const DEFAULT_CHAT_NAME = '蓝色小肥鱼'
@@ -330,13 +330,13 @@ function detectLegacy() {
     note: importable.length > 0
       ? '检测到旧版资料，已保留且只读；本版本不会删除或改写它们。'
       : oldData.length > 0
-        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.3 数据文件，不导入旧数据文件。'
+        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.4 数据文件，不导入旧数据文件。'
         : '新安装：不含海拉、人设、预设；单线程聊天可选、默认未配置。',
   }
 }
 const legacyInfo = detectLegacy()
 
-// ── Database (own v1.0.3 file only; unreadable file is preserved) ────────
+// ── Database (own v1.0.4 file only; unreadable file is preserved) ────────
 const SCHEMA_SQL = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
@@ -485,6 +485,16 @@ const SCHEMA_SQL = `
     createdAt INTEGER NOT NULL,
     updatedAt INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS thread_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace TEXT NOT NULL,
+    sessionId TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE VIRTUAL TABLE IF NOT EXISTS thread_messages_fts USING fts5(content, role, tokenize='unicode61');
+  CREATE INDEX IF NOT EXISTS idx_thread_workspace ON thread_messages(workspace, at);
 `
 function quarantineUnreadableDatabase() {
   try {
@@ -597,7 +607,7 @@ function writeGuarded(fn) {
   return out
 }
 
-// One backup per start, of the own v1.0.3 database only. Rotation happens
+// One backup per start, of the own v1.0.4 database only. Rotation happens
 // exclusively inside data/backups/v0922/; files that belong to a previous
 // deployment (data/backups/*.sqlite) are never rotated, renamed or deleted.
 function pruneOwnBackups() {
@@ -2077,6 +2087,85 @@ function novelContext(query) {
   }
 }
 
+// ── DSH single-thread chat archive ──────────────────────────────────────
+function threadWorkspace(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  try { return path.resolve(raw) } catch { return raw.slice(0, 1000) }
+}
+function threadWorkspaces() {
+  try {
+    return db.prepare(`SELECT workspace, COUNT(*) AS messages, MAX(at) AS lastAt
+      FROM thread_messages GROUP BY workspace ORDER BY lastAt DESC LIMIT 30`).all().map((row) => ({
+      workspace: row.workspace, messages: Number(row.messages) || 0, lastAt: Number(row.lastAt) || 0,
+    }))
+  } catch { return [] }
+}
+function threadAppend({ workspace, sessionId = '', role = 'user', content = '' } = {}) {
+  const ws = threadWorkspace(workspace)
+  const text = String(content == null ? '' : content).trim().slice(0, 8000)
+  const finalRole = role === 'assistant' ? 'assistant' : 'user'
+  if (!ws || !text) return { error: 'workspace 和 content 不能为空' }
+  const at = Date.now()
+  try {
+    const last = db.prepare('SELECT id, at FROM thread_messages WHERE workspace=? AND sessionId=? AND role=? AND content=? ORDER BY id DESC LIMIT 1').get(ws, String(sessionId || ''), finalRole, text)
+    if (last && at - Number(last.at) < 5000) return { ok: true, duplicate: true, id: Number(last.id) }
+    const info = db.prepare('INSERT INTO thread_messages(workspace,sessionId,role,content,at) VALUES (?,?,?,?,?)').run(ws, String(sessionId || '').slice(0, 200), finalRole, text, at)
+    db.prepare('INSERT INTO thread_messages_fts(rowid,content,role) VALUES (?,?,?)').run(Number(info.lastInsertRowid), text, finalRole)
+    return { ok: true, id: Number(info.lastInsertRowid), workspace: ws, at }
+  } catch (error) { return { error: '写入单线程聊天失败：' + fmtError(error) } }
+}
+function threadContext(workspace = '', { limit = 8, maxChars = 900 } = {}) {
+  const ws = threadWorkspace(workspace)
+  const target = ws || (threadWorkspaces()[0] && threadWorkspaces()[0].workspace) || ''
+  if (!target) return { ok: true, workspace: '', messages: [], total: 0, older: 0 }
+  const n = Math.max(1, Math.min(30, Number(limit) || 12))
+  const chars = Math.max(200, Math.min(4000, Number(maxChars) || 1200))
+  try {
+    const total = Number(db.prepare('SELECT COUNT(*) AS n FROM thread_messages WHERE workspace=?').get(target).n) || 0
+    const rows = db.prepare('SELECT id,role,content,at,sessionId FROM thread_messages WHERE workspace=? ORDER BY id DESC LIMIT ?').all(target, n).reverse()
+    const messages = rows.map((row) => ({
+      id: Number(row.id), role: row.role, at: Number(row.at),
+      content: String(row.content || '').slice(0, chars),
+    }))
+    const latestUser = [...messages].reverse().find((row) => row.role === 'user')
+    const latestAssistant = [...messages].reverse().find((row) => row.role === 'assistant')
+    return { ok: true, workspace: target, total, older: Math.max(0, total - messages.length), messages, latestUser, latestAssistant }
+  } catch (error) { return { error: fmtError(error) } }
+}
+function threadSearch(workspace = '', query = '', limit = 10) {
+  const ws = threadWorkspace(workspace)
+  const text = String(query || '').trim()
+  const max = Math.max(1, Math.min(30, Number(limit) || 10))
+  if (!text) return []
+  const terms = novelTerms(text)
+  if (!terms.length) return []
+  try {
+    const match = terms.map((term) => `"${term.replace(/"/g, '')}"*`).join(' OR ')
+    const rows = db.prepare(`SELECT m.id, m.workspace, m.role, m.at,
+        snippet(thread_messages_fts, 0, '[[H]]', '[[/H]]', '…', 24) AS snippet
+      FROM thread_messages_fts JOIN thread_messages m ON m.id = thread_messages_fts.rowid
+      WHERE thread_messages_fts MATCH ? ${ws ? 'AND m.workspace = ?' : ''}
+      ORDER BY rank LIMIT ?`).all(...(ws ? [match, ws, max] : [match, max]))
+    if (rows.length) return rows.map((row) => ({ id: Number(row.id), workspace: row.workspace, role: row.role, at: Number(row.at), snippet: String(row.snippet || '') }))
+  } catch {}
+  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+  const rows = db.prepare(`SELECT id, workspace, role, at, substr(content,1,360) AS snippet
+    FROM thread_messages WHERE content LIKE ? ESCAPE '\\' ${ws ? 'AND workspace = ?' : ''}
+    ORDER BY id DESC LIMIT ?`).all(...(ws ? [like, ws, max] : [like, max]))
+  return rows.map((row) => ({ id: Number(row.id), workspace: row.workspace, role: row.role, at: Number(row.at), snippet: String(row.snippet || '') }))
+}
+function threadClear(workspace = '') {
+  const ws = threadWorkspace(workspace)
+  if (!ws) return { error: 'workspace 不能为空' }
+  try {
+    const rows = db.prepare('SELECT id FROM thread_messages WHERE workspace=?').all(ws)
+    for (const row of rows) { try { db.prepare('DELETE FROM thread_messages_fts WHERE rowid=?').run(row.id) } catch {} }
+    db.prepare('DELETE FROM thread_messages WHERE workspace=?').run(ws)
+    return { ok: true }
+  } catch (error) { return { error: fmtError(error) } }
+}
+
 function parseImportFile(file) {
   const ext = extOf(file)
   const stat = statOrNull(file)
@@ -3000,6 +3089,30 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/novel/check' && req.method === 'GET') {
       const result = novelConsistency(url.searchParams.get('projectId'))
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/thread/workspaces' && req.method === 'GET') {
+      return json(res, 200, { ok: true, workspaces: threadWorkspaces() })
+    }
+    if (p === '/api/thread/context' && req.method === 'GET') {
+      return json(res, 200, threadContext(url.searchParams.get('workspace') || '', {
+        limit: Number(url.searchParams.get('limit')) || 8,
+        maxChars: Number(url.searchParams.get('maxChars')) || 900,
+      }))
+    }
+    if (p === '/api/thread/search' && req.method === 'GET') {
+      return json(res, 200, { ok: true, hits: threadSearch(url.searchParams.get('workspace') || '', url.searchParams.get('q') || '', Number(url.searchParams.get('limit')) || 10) })
+    }
+    if (p === '/api/thread/append' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = threadAppend(body)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/thread/clear' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = threadClear(body.workspace)
       return result.error ? fail(res, 400, result.error) : json(res, 200, result)
     }
     if (p === '/api/organize/suggestions' && req.method === 'GET') {

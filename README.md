@@ -1,15 +1,28 @@
-# XINHU 数字中枢 · v1.0.3
+# XINHU 数字中枢 · v1.0.4
 
-> 本地文件、工作区、记忆、整理、互通桥、单线程聊天、论文库、小说模式，八块打通。  
-> 双击启动，打开就用；数据不出本机。  
+> 本地文件、工作区、记忆、整理、互通桥、单线程聊天、论文库、小说模式；优先通过 DSH 工具调用，网页只作可选查看。  
+> 数据不出本机。  
 > 官方域名：**www.xinhuwangluo.com**
+
+## DSH 直接调用
+
+安装 `dsh-xinhu-hub` 插件后，Hub 不是独立聊天入口，而是 DSH 的工具后端：
+
+- `xinhu_thread_context` / `xinhu_thread_search`：单线程模式，按工作区读取最近对话或搜旧片段
+- `xinhu_files_search` / `xinhu_file_read`：文件检索和限长读取
+- `xinhu_papers_search`：论文片段检索
+- `xinhu_novel_context` / `xinhu_novel_search`：当前小说的章节、角色、伏笔和片段
+- `xinhu_bridge_*`：认路、共用记忆召回/记住、读文件
+
+插件会在 `session/event` 里自动捕获 DSH 的 user/assistant 消息进单线程存档；工具只返回最近/命中的紧凑片段，不把全部历史或整份长文塞回模型，从而省 token。网页 `http://127.0.0.1:4787/` 仍可打开看索引、论文、小说和聊天存档，但不是必须入口。
 
 ## 这一版做了什么
 
-v1.0.3 从「只能搜文件」升级成真正的本地数字中枢：
+v1.0.4 从「只能搜文件」升级成真正的本地数字中枢：
 
 - **星图首页**：默认打开就是可交互的本地星图；工作区变星点、文件变星尘，实时星图统计、认路入口、最近活动；支持鼠标视差、节点悬停/点击和移动端
-- **单线程聊天**：一个工作区、一条长期会话；支持鱼名 / 人格 / 工作区 / OpenAI 兼容模型配置，消息保存在本机
+- **单线程模式**：按工作区自动归档 DSH 的 user/assistant 消息；`xinhu_thread_context` 只取最近对话，`xinhu_thread_search` 只回旧片段，避免重复塞历史
+- **单线程聊天网页**：一个工作区、一条长期会话；支持鱼名 / 人格 / 工作区 / OpenAI 兼容模型配置，作为可选备用入口
 - **小说模式**：项目绑定、章节导入检索、角色卡、时间线、伏笔清单、名字一致性检查；聊天自动带当前小说设定和章节引用
 - **论文库**：PDF / DOCX / TXT / MD 导入后抽取正文、按段落和章节切块；搜关键词直接出片段、出处和论文名
 - **文件搜索**：文件名、路径、正文全文检索；预览文本、代码、图片、视频、音频；PDF 按安全下载 / 系统打开处理
@@ -37,7 +50,7 @@ v1.0.3 从「只能搜文件」升级成真正的本地数字中枢：
 - **旧资料不动**：检测到的旧目录和旧文件不会被写入、改名或删除；本版本也不恢复
   海拉、人设、预设、模型、语音等旧功能，不读取 DSH 的配置和会话。单线程聊天是独立的
   新功能，默认不绑定任何旧人设。
-- **备份隔离**：本版自己的数据库备份放在 `data/backups/v103/`，最多保留 5 份；
+- **备份隔离**：本版自己的数据库备份放在 `data/backups/v104/`，最多保留 5 份；
   `data/backups/` 下旧版本留下的 `*.sqlite` 备份**不会被本版轮换、改名或删除**。
 - **配置损坏也留底**：`sources-v0922.json` / `onboarding-v0922.json` 读不出来时，
   会先复制一份 `.bak` 到 `data/backups/` 再继续，不会静默覆盖。
@@ -206,7 +219,7 @@ npm start
 - 聊天 Key 不返回前端、不写日志；`data/chat-secret.key` 本地随机密钥 + AES-256-GCM 加密后存 SQLite
 - 论文正文和片段只存在本机 SQLite；只有单线程聊天命中相关片段时，这些片段才会随消息发给用户配置的模型
 - 所有索引、记忆、聊天记录都在本机 `data/` 里：
-  `hub-v0922.sqlite`、`sources-v0922.json`、`onboarding-v0922.json`、`chat-secret.key`、`backups/v103/`
+  `hub-v0922.sqlite`、`sources-v0922.json`、`onboarding-v0922.json`、`chat-secret.key`、`backups/v104/`
 - 互通桥的旧配置和 `shared.sqlite` 只读复用；只有用户明确点「记住」才会写 `shared.sqlite`
 - 本版数据库读不出来时，会把读不出来的旧库移到 `data/backups/hub-v0922-unreadable-*.sqlite` 留底，再重新开始
 - 不要把本目录放到公网或反代到公网
@@ -242,14 +255,14 @@ node tests/selftest.mjs
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\build-package.ps1
 ```
 
-- 默认输出到包目录上一级：`XINHU-Hub-1.0.3.zip`
+- 默认输出到包目录上一级：`XINHU-Hub-1.0.4.zip`
 - 自动排除 `data/`、数据库、日志、临时文件
-- 成品可再验一次：`node tests/selftest.mjs --zip-only "..\XINHU-Hub-1.0.3.zip"`
+- 成品可再验一次：`node tests/selftest.mjs --zip-only "..\XINHU-Hub-1.0.4.zip"`
 
 ## 目录
 
 ```text
-XINHU-Hub-1.0.3/
+XINHU-Hub-1.0.4/
 ├─ 启动数字中枢.cmd
 ├─ 创建桌面快捷方式.cmd
 ├─ package.json
@@ -267,13 +280,13 @@ XINHU-Hub-1.0.3/
    ├─ onboarding-v0922.json
    ├─ bridge-config.json
    └─ backups/
-      ├─ v103/          本版自己的数据库备份
+      ├─ v104/          本版自己的数据库备份
       └─ *.sqlite        旧版本备份，永不删除
 ```
 
 ## 版本
 
-- 当前版本：**v1.0.3**
+- 当前版本：**v1.0.4**
 - 域名署名：**www.xinhuwangluo.com**
 - 独立版本：**不接入 DSH**
-- 改动记录：v1.0.3 = 小说模式（章节/角色/时间线/伏笔/一致性/写作搭档引用） + 论文库 + 单线程聊天 + 星云首页 + 互通桥
+- 改动记录：v1.0.4 = DSH 工具直连（文件/论文/小说/单线程聊天存档，自动捕获、紧凑检索省 token） + 小说模式 + 论文库 + 星云网页
