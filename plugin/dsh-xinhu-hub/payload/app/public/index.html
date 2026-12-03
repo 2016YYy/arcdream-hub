@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>XINHU 数字中枢 v1.0.1</title>
-  <meta name="description" content="XINHU 数字中枢 v1.0.1 · 文件、工作区、记忆、整理、星云首页与单线程聊天 · www.xinhuwangluo.com">
-  <!-- XINHU Digital Hub v1.0.1 · www.xinhuwangluo.com -->
+  <title>XINHU 数字中枢 v1.0.2</title>
+  <meta name="description" content="XINHU 数字中枢 v1.0.2 · 文件、工作区、记忆、整理、论文库、星云首页与单线程聊天 · www.xinhuwangluo.com">
+  <!-- XINHU Digital Hub v1.0.2 · www.xinhuwangluo.com -->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
     :root {
@@ -560,6 +560,56 @@
     .chat-settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .chat-settings-actions #chatConfigMsg { color: #7fe3c4; font-size: 10px; }
     .chat-settings-note { color: #536f89; font-size: 9px; line-height: 1.7; margin: 10px 0 0; }
+
+    /* ── 论文库 ───────────────────────────────────────────────────────── */
+    .papers-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 2px 14px; }
+    .papers-head h2 { margin: 0; font-size: 20px; color: #effcff; letter-spacing: .2px; }
+    .papers-head h2 .mini { color: #72dff4; font-size: 8px; letter-spacing: 1.4px; margin-left: 6px; }
+    .papers-head p { margin: 6px 0 0; color: #64819a; font-size: 10px; line-height: 1.6; }
+    .papers-stat { color: #8edff2; font-size: 11px; white-space: nowrap; padding-bottom: 4px; }
+    .papers-import { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid rgba(112, 226, 255, .16); border-radius: 13px; background: rgba(5, 17, 31, .72); }
+    .papers-import > span { color: #72dff4; font-size: 18px; }
+    .papers-import input { flex: 1; min-width: 120px; height: 34px; border: 1px solid rgba(112, 226, 255, .16); border-radius: 8px; background: rgba(2, 9, 18, .72); color: #e6f8ff; padding: 0 10px; outline: none; font-size: 10.5px; }
+    .papers-import input:focus { border-color: rgba(112, 226, 255, .5); }
+    .papers-import-msg { color: #7fe3c4; font-size: 9.5px; min-width: 80px; }
+    .papers-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; margin-top: 12px; min-height: calc(100vh - 320px); }
+    .papers-list-card, .papers-result-card { border: 1px solid rgba(112, 226, 255, .14); border-radius: 15px; background: rgba(4, 14, 27, .64); overflow: hidden; }
+    .papers-list-card header { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-bottom: 1px solid rgba(112, 226, 255, .1); color: #cfe9f8; font-size: 11px; }
+    .papers-list-card header span { color: #6adff3; }
+    .papers-list-card header .btn { margin-left: auto; }
+    .papers-list { max-height: calc(100vh - 250px); overflow-y: auto; padding: 8px; }
+    .paper-item { padding: 10px; border-radius: 9px; border: 1px solid rgba(112, 226, 255, .08); margin-bottom: 7px; background: rgba(112, 226, 255, .025); }
+    .paper-item-top { display: flex; align-items: flex-start; gap: 7px; }
+    .paper-item-top b { flex: 1; color: #dff6ff; font-size: 10.5px; line-height: 1.45; word-break: break-all; }
+    .paper-item-top .btn { flex: 0 0 auto; }
+    .paper-item-meta { display: flex; gap: 8px; color: #5d7e97; font-size: 8.5px; margin-top: 5px; }
+    .paper-item-path { color: #53718a; font-size: 8px; line-height: 1.45; margin-top: 4px; word-break: break-all; }
+    .papers-search-row { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-bottom: 1px solid rgba(112, 226, 255, .1); }
+    .papers-search-row > span { color: #72dff4; }
+    .papers-search-row input { flex: 1; min-width: 0; height: 34px; border: 1px solid rgba(112, 226, 255, .16); border-radius: 8px; background: rgba(2, 9, 18, .72); color: #e6f8ff; padding: 0 10px; outline: none; font-size: 11px; }
+    .papers-search-row input:focus { border-color: rgba(112, 226, 255, .5); }
+    .papers-results { padding: 12px; max-height: calc(100vh - 300px); overflow-y: auto; }
+    .papers-empty { color: #5f7e98; font-size: 10px; line-height: 1.8; padding: 18px 10px; }
+    .paper-hit { padding: 11px 12px; border: 1px solid rgba(112, 226, 255, .1); border-radius: 10px; margin-bottom: 9px; background: rgba(8, 25, 43, .5); }
+    .paper-hit-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .paper-hit-head b { color: #dff8ff; font-size: 11px; }
+    .paper-hit-sec { color: #6fe1f4; font-size: 8.5px; border: 1px solid rgba(112, 226, 255, .24); border-radius: 4px; padding: 1px 5px; }
+    .paper-hit-snippet { color: #a9c4d8; font-size: 10.5px; line-height: 1.75; }
+    .paper-hit-snippet mark { background: rgba(112, 226, 255, .22); color: #eaffff; border-radius: 2px; padding: 0 2px; }
+    .paper-hit-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 7px; color: #50708a; font-size: 8px; }
+    .paper-hit-foot button { margin-left: auto; }
+    .chat-cites { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(112, 226, 255, .12); }
+    .chat-cites span { color: #5f819c; font-size: 8px; align-self: center; }
+    .chat-cite { border: 1px solid rgba(112, 226, 255, .2); border-radius: 5px; background: rgba(112, 226, 255, .05); color: #92dff0; font-size: 8px; padding: 2px 5px; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-cite:hover { background: rgba(112, 226, 255, .13); }
+    @media (max-width: 900px) {
+      .papers-layout { grid-template-columns: 1fr; }
+      .papers-list { max-height: 240px; }
+      .papers-results { max-height: none; }
+      .papers-import { flex-wrap: wrap; }
+      .papers-import input { flex: 1 1 100%; }
+    }
+
     @media (max-width: 820px) {
       .chat-shell { grid-template-columns: 1fr; height: auto; min-height: calc(100vh - 160px); }
       .chat-rail { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid rgba(112,226,255,.1); padding: 10px 12px; }
@@ -647,8 +697,8 @@
     <div class="brand">
       <div class="logo" aria-hidden="true">XH</div>
       <div>
-        <h1>XINHU 数字中枢 <span class="ver">v1.0.1</span></h1>
-        <p>文件 · 工作区 · 记忆 · 整理　|　本地优先，独立运行</p>
+        <h1>XINHU 数字中枢 <span class="ver">v1.0.2</span></h1>
+        <p>文件 · 工作区 · 记忆 · 整理 · 论文 · 聊天　|　本地优先，独立运行</p>
       </div>
     </div>
     <div class="top-right">
@@ -658,6 +708,7 @@
   <nav class="nav" id="nav" aria-label="主导航">
     <button data-view="starmap" class="active" type="button">✦ 星图 <span class="mini">NEXUS</span></button>
     <button data-view="chat" type="button">💬 单线程 <span class="mini">CHAT</span></button>
+    <button data-view="papers" type="button">📄 论文 <span class="mini">PAPERS</span></button>
     <button data-view="files" type="button">⌕ 文件搜索 <span class="mini">FILES</span></button>
     <button data-view="memory" type="button">◈ 记忆区 <span class="mini">MEMORY</span></button>
     <button data-view="workspaces" type="button">▦ 工作区 <span class="mini">SPACES</span></button>
@@ -689,6 +740,7 @@
           <div class="starmap-menu" id="starmapMenuPanel" hidden>
             <button type="button" id="starmapMotion">⏸ 暂停动画</button>
             <button type="button" data-starmap-view="chat">💬 单线程聊天</button>
+            <button type="button" data-starmap-view="papers">📄 论文库</button>
             <button type="button" data-starmap-view="files">⌕ 文件搜索</button>
             <button type="button" data-starmap-view="memory">◈ 记忆区</button>
             <button type="button" data-starmap-view="workspaces">▦ 工作区</button>
@@ -759,6 +811,34 @@
           </div>
           <p class="chat-settings-note">Key 只保存在本机，使用本地密钥加密；不会显示原文，也不会上传。</p>
         </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-papers">
+      <div class="papers-head">
+        <div><h2>论文库 <span class="mini">PAPERS</span></h2><p>PDF / DOCX / TXT / MD 入库后按段落切块；搜关键词出片段，单线程聊天会自动带引用。</p></div>
+        <div class="papers-stat" id="papersStat">0 篇 · 0 片段</div>
+      </div>
+      <div class="papers-import">
+        <span aria-hidden="true">＋</span>
+        <input id="paperPath" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴论文绝对路径，例如 D:\Papers\某论文.pdf">
+        <button class="btn" id="paperPick" type="button">选择文件</button>
+        <button class="btn primary" id="paperImport" type="button">导入论文</button>
+        <span class="papers-import-msg" id="paperImportMsg"></span>
+      </div>
+      <div class="papers-layout">
+        <aside class="papers-list-card">
+          <header><b>已入库</b><span id="paperCount">0</span><button class="btn small" id="paperRefresh" type="button">刷新</button></header>
+          <div class="papers-list" id="paperList"><div class="papers-empty">还没有论文。导入 PDF / DOCX 后，搜题名、术语、原句都能出片段。</div></div>
+        </aside>
+        <section class="papers-result-card">
+          <div class="papers-search-row">
+            <span aria-hidden="true">⌕</span>
+            <input id="paperSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜论文片段，例如：研究方法、某个结论、某个术语……">
+            <button class="btn" id="paperSearchBtn" type="button">搜片段</button>
+          </div>
+          <div class="papers-results" id="paperResults"><div class="papers-empty">搜到片段后，会显示论文名、章节、正文和出处；点「打开」看原文。</div></div>
+        </section>
       </div>
     </section>
 
@@ -903,7 +983,7 @@
   </main>
 
   <footer class="footer">
-    <span>XINHU 数字中枢 v1.0.1 · 本地优先 · 单线程聊天需自配模型 · 独立版本（不接入 DSH）</span>
+    <span>XINHU 数字中枢 v1.0.2 · 本地优先 · 单线程聊天需自配模型 · 独立版本（不接入 DSH）</span>
     <span>© 2026 XINHU · <a href="https://www.xinhuwangluo.com" target="_blank" rel="noopener">www.xinhuwangluo.com</a></span>
   </footer>
 
@@ -950,7 +1030,7 @@
     (function () {
       'use strict';
 
-      var VIEWS = ['starmap', 'chat', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
+      var VIEWS = ['starmap', 'chat', 'papers', 'files', 'memory', 'workspaces', 'bridge', 'organize'];
       var state = {
         view: 'starmap',
         q: '', type: '', sort: 'relevance',
@@ -962,9 +1042,10 @@
         previewPath: '', previewRow: null, previewSeq: 0,
         memories: [], memorySelected: null, memoryQuery: '', memorySnapshot: null, memoryBusy: false,
         workspaces: [], detected: [], suggestions: null, ops: [],
-        loaded: { starmap: false, chat: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
+        loaded: { starmap: false, chat: false, papers: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
         starmap: null, starmapReady: false, starmapHover: null,
         chat: null, chatSending: false, chatLoaded: false,
+        papers: [], papersLoaded: false, paperHits: [],
         opBusy: false,
         promptResolve: null, confirmResolve: null,
         onboardShown: false, onboardSaving: false, onboardDone: false,
@@ -1208,7 +1289,7 @@
         } else if (state.onboardShown && !state.onboardSaving) {
           showOnboardBanner();
         }
-        document.title = running ? '索引中 · XINHU 数字中枢 v1.0.1' : 'XINHU 数字中枢 v1.0.1';
+        document.title = running ? '索引中 · XINHU 数字中枢 v1.0.2' : 'XINHU 数字中枢 v1.0.2';
         state.fastPolls = running ? Math.max(state.fastPolls, 4) : state.fastPolls;
       }
       function loadStatus() {
@@ -2794,16 +2875,152 @@
         starmap.raf = requestAnimationFrame(drawStarmap);
       }
 
+      // ── 论文库 ──────────────────────────────────────────────────────────
+      function paperKindLabel(kind) {
+        return kind === 'pdf' ? 'PDF' : kind === 'docx' ? 'DOCX' : String(kind || '').toUpperCase();
+      }
+      function paperSnippetHtml(value) {
+        return esc(value || '').replace(/\[\[H\]\]/g, '<mark>').replace(/\[\[\/H\]\]/g, '</mark>');
+      }
+      function renderPaperList(papers) {
+        var list = $('paperList');
+        if (!list) return;
+        var totalChunks = 0;
+        (papers || []).forEach(function (paper) { totalChunks += Number(paper.chunks) || 0; });
+        $('paperCount').textContent = String((papers || []).length);
+        $('papersStat').textContent = (papers || []).length + ' 篇 · ' + totalChunks + ' 片段';
+        if (!papers || !papers.length) {
+          list.innerHTML = '<div class="papers-empty">还没有论文。导入 PDF / DOCX 后，搜题名、术语、原句都能出片段。</div>';
+          return;
+        }
+        list.innerHTML = papers.map(function (paper) {
+          return '<div class="paper-item"><div class="paper-item-top"><b>' + esc(paper.title) + '</b>' +
+            '<button class="btn small" type="button" data-paper-open="' + esc(paper.path) + '">打开</button>' +
+            '<button class="btn small" type="button" data-paper-delete="' + esc(paper.id) + '">删</button></div>' +
+            '<div class="paper-item-meta"><span>' + esc(paperKindLabel(paper.kind)) + '</span><span>' + num(paper.chars) + ' 字</span><span>' + num(paper.chunks) + ' 片段</span></div>' +
+            '<div class="paper-item-path" title="' + esc(paper.path) + '">' + esc(paper.path) + '</div></div>';
+        }).join('');
+      }
+      function loadPapers(force) {
+        if (state.papersLoading && !force) return;
+        state.papersLoading = true;
+        return api('/api/papers').then(function (result) {
+          state.papers = (result && result.papers) || [];
+          state.papersLoaded = true;
+          state.papersLoading = false;
+          renderPaperList(state.papers);
+        }).catch(function (error) {
+          state.papersLoading = false;
+          $('paperList').innerHTML = '<div class="papers-empty">论文库加载失败：' + esc(error.message) + '</div>';
+        });
+      }
+      async function importPaperFromPath() {
+        var input = $('paperPath');
+        var value = input.value.trim();
+        if (!value) { toast('先填论文绝对路径'); input.focus(); return; }
+        $('paperImport').disabled = true;
+        $('paperImport').textContent = '解析中…';
+        $('paperImportMsg').textContent = '正在抽正文 / 切块…';
+        try {
+          var result = await post('/api/papers/import', { path: value });
+          $('paperImportMsg').textContent = '导入成功：' + (result.paper.chunks || 0) + ' 个片段';
+          toast('论文已入库：' + result.paper.title);
+          await loadPapers(true);
+          $('paperSearchInput').value = '';
+          $('paperResults').innerHTML = '<div class="papers-empty">已入库。搜个术语或原句试试。</div>';
+        } catch (error) {
+          $('paperImportMsg').textContent = '导入失败：' + error.message;
+        } finally {
+          $('paperImport').disabled = false;
+          $('paperImport').textContent = '导入论文';
+        }
+      }
+      async function pickPaperFile() {
+        $('paperPick').disabled = true;
+        try {
+          var result = await post('/api/papers/pick', {});
+          if (result && result.path) {
+            $('paperPath').value = result.path;
+            await importPaperFromPath();
+          }
+        } catch (error) { $('paperImportMsg').textContent = '选择文件失败：' + error.message; }
+        finally { $('paperPick').disabled = false; }
+      }
+      async function searchPapers() {
+        var query = $('paperSearchInput').value.trim();
+        if (!query) { $('paperResults').innerHTML = '<div class="papers-empty">输入关键词，搜论文里的原句或术语。</div>'; return; }
+        $('paperSearchBtn').disabled = true;
+        $('paperResults').innerHTML = '<div class="papers-empty">正在检索…</div>';
+        try {
+          var result = await api('/api/papers/search?q=' + encodeURIComponent(query) + '&limit=20');
+          state.paperHits = (result && result.hits) || [];
+          if (!state.paperHits.length) {
+            $('paperResults').innerHTML = '<div class="papers-empty">没搜到。换个关键词，或确认论文已入库；只做关键词全文检索，不是语义搜索。</div>';
+            return;
+          }
+          $('paperResults').innerHTML = state.paperHits.map(function (hit, index) {
+            var heading = hit.heading ? ' · ' + esc(hit.heading) : '';
+            return '<article class="paper-hit"><div class="paper-hit-head"><b>' + esc(hit.title) + '</b><span class="paper-hit-sec">§' + esc(hit.seq) + heading + '</span></div>' +
+              '<div class="paper-hit-snippet">' + paperSnippetHtml(hit.snippet) + '</div>' +
+              '<div class="paper-hit-foot"><span>' + esc(paperKindLabel(hit.kind)) + '</span><span>' + esc(hit.path) + '</span>' +
+              '<button class="btn small" type="button" data-paper-open="' + esc(hit.path) + '">打开原文</button>' +
+              '<button class="btn small" type="button" data-paper-copy="' + esc(hit.title + ' §' + hit.seq + ' — ' + hit.path) + '">复制引用</button></div></article>';
+          }).join('');
+        } catch (error) {
+          $('paperResults').innerHTML = '<div class="papers-empty">检索失败：' + esc(error.message) + '</div>';
+        } finally { $('paperSearchBtn').disabled = false; }
+      }
+      async function deletePaper(id) {
+        if (!confirm('从论文库删除这篇？只删索引和片段，不动原文件。')) return;
+        try { await post('/api/papers/delete', { id: Number(id) }); toast('已从论文库删除'); await loadPapers(true); }
+        catch (error) { toast(error.message); }
+      }
+      function wirePapers() {
+        $('paperRefresh').addEventListener('click', function () { loadPapers(true); });
+        $('paperImport').addEventListener('click', importPaperFromPath);
+        $('paperPick').addEventListener('click', pickPaperFile);
+        $('paperPath').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); importPaperFromPath(); } });
+        $('paperSearchBtn').addEventListener('click', searchPapers);
+        $('paperSearchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); searchPapers(); } });
+        $('paperList').addEventListener('click', function (e) {
+          var open = e.target.closest && e.target.closest('[data-paper-open]');
+          if (open) { post('/api/open', { path: open.dataset.paperOpen }).catch(function (err) { toast(err.message); }); return; }
+          var del = e.target.closest && e.target.closest('[data-paper-delete]');
+          if (del) deletePaper(del.dataset.paperDelete);
+        });
+        $('paperResults').addEventListener('click', function (e) {
+          var open = e.target.closest && e.target.closest('[data-paper-open]');
+          if (open) { post('/api/open', { path: open.dataset.paperOpen }).catch(function (err) { toast(err.message); }); return; }
+          var copy = e.target.closest && e.target.closest('[data-paper-copy]');
+          if (copy) {
+            var text = copy.dataset.paperCopy;
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('引用已复制'); }).catch(function () { toast(text); });
+            else toast(text);
+          }
+        });
+        $('chatMessages').addEventListener('click', function (e) {
+          var cite = e.target.closest && e.target.closest('[data-open-path]');
+          if (cite) post('/api/open', { path: cite.dataset.openPath }).catch(function (err) { toast(err.message); });
+        });
+      }
+
       // ── 单线程聊天 ──────────────────────────────────────────────────────
       function chatTime(ms) {
         var d = new Date(Number(ms) || Date.now());
         return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
       }
+      function chatCitationsHtml(citations) {
+        if (!Array.isArray(citations) || !citations.length) return '';
+        return '<div class="chat-cites"><span>论文引用</span>' + citations.map(function (cite) {
+          var label = '📄《' + (cite.title || '论文') + '》§' + (cite.seq || '?');
+          return '<button class="chat-cite" type="button" data-open-path="' + esc(cite.path || '') + '" title="' + esc(cite.heading || cite.snippet || '') + '">' + esc(label) + '</button>';
+        }).join('') + '</div>';
+      }
       function chatMessageHtml(row, extraClass) {
         var isUser = row.role === 'user';
         var avatar = isUser ? '我' : '🐟';
         return '<div class="chat-msg ' + (isUser ? 'user' : 'assistant') + (extraClass ? ' ' + extraClass : '') + '">' +
-          '<div class="msg-avatar">' + avatar + '</div><div class="msg-bubble">' + esc(row.content).replace(/\n/g, '<br>') + '<span class="msg-time">' + esc(chatTime(row.at)) + '</span></div></div>';
+          '<div class="msg-avatar">' + avatar + '</div><div class="msg-bubble">' + esc(row.content).replace(/\n/g, '<br>') + chatCitationsHtml(row.citations) + '<span class="msg-time">' + esc(chatTime(row.at)) + '</span></div></div>';
       }
       function renderChatMessages(messages) {
         var box = $('chatMessages');
@@ -3102,6 +3319,7 @@
       function loadViewData(name) {
         if (name === 'starmap') loadStarmap();
         else if (name === 'chat') loadChat();
+        else if (name === 'papers') loadPapers();
         else if (name === 'files') refreshFiles();
         else if (name === 'memory') loadMemories();
         else if (name === 'workspaces') loadWorkspaces().then(function () { return loadDetected(); });
@@ -3350,6 +3568,7 @@
         $('bridgeMemoryDate').addEventListener('change', loadBridge);
         $('bridgeRememberBtn').addEventListener('click', bridgeRemember);
         wireChat();
+        wirePapers();
 
         $('onboardStart').addEventListener('click', onboardStart);
         $('onboardSkip').addEventListener('click', onboardSkip);

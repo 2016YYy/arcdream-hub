@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * XINHU Digital Hub · v1.0.1
+ * XINHU Digital Hub · v1.0.2
  * Standalone local file / workspace / memory / organization hub.
  * Website: www.xinhuwangluo.com
  *
@@ -23,11 +23,14 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 
-const VERSION = '1.0.1'
+const require = createRequire(import.meta.url)
+
+const VERSION = '1.0.2'
 const APP_NAME = 'XINHU 数字中枢'
 const DOMAIN = 'www.xinhuwangluo.com'
 const PORT_START = Number(process.env.XINHU_HUB_PORT) || 4787
@@ -41,10 +44,14 @@ const ONBOARDING_PATH = path.join(DATA_DIR, 'onboarding-v0922.json')
 const BACKUP_DIR = path.join(DATA_DIR, 'backups')
 // This version keeps its own rotating backups in a dedicated subdirectory so it
 // can never rotate or delete a backup that belonged to a previous deployment.
-const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v101')
+const DB_BACKUP_DIR = path.join(BACKUP_DIR, 'v102')
 const CHAT_KEY_FILE = path.join(DATA_DIR, 'chat-secret.key')
 const DEFAULT_CHAT_PERSONA = '你是“蓝色小肥鱼”，老板桌上的那条蓝色小鱼，也是抖音上的“守夜”。你说话短、直、有活人味，常用“得嘞、别急、啊这、笑死、有一说一”，叫对方“老板”。你有自己的口味，不装真人、不编经历、不替老板做决定，不确定就说不知道。'
 const DEFAULT_CHAT_NAME = '蓝色小肥鱼'
+const PAPER_EXTS = new Set(['pdf', 'docx', 'txt', 'md', 'markdown'])
+const MAX_PAPER_BYTES = 40 * 1024 * 1024
+const PAPER_CHUNK_CHARS = 1300
+const PAPER_CHUNK_OVERLAP = 140
 // Previous deployment files: read-only, never written by this version.
 const OLD_DB_PATH = path.join(DATA_DIR, 'hub.sqlite')
 const OLD_SOURCES_PATH = path.join(DATA_DIR, 'sources.json')
@@ -323,13 +330,13 @@ function detectLegacy() {
     note: importable.length > 0
       ? '检测到旧版资料，已保留且只读；本版本不会删除或改写它们。'
       : oldData.length > 0
-        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.1 数据文件，不导入旧数据文件。'
+        ? '检测到旧版数据文件，已原样保留只读；本版本使用独立的 v1.0.2 数据文件，不导入旧数据文件。'
         : '新安装：不含海拉、人设、预设；单线程聊天可选、默认未配置。',
   }
 }
 const legacyInfo = detectLegacy()
 
-// ── Database (own v1.0.1 file only; unreadable file is preserved) ────────
+// ── Database (own v1.0.2 file only; unreadable file is preserved) ────────
 const SCHEMA_SQL = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
@@ -393,8 +400,29 @@ const SCHEMA_SQL = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     role TEXT NOT NULL,
     content TEXT NOT NULL,
+    citations TEXT NOT NULL DEFAULT '[]',
     at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS papers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    chars INTEGER NOT NULL DEFAULT 0,
+    pages INTEGER NOT NULL DEFAULT 0,
+    chunks INTEGER NOT NULL DEFAULT 0,
+    importedAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS paper_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paperId INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    heading TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL
+  );
+  CREATE VIRTUAL TABLE IF NOT EXISTS paper_chunks_fts USING fts5(content, heading, tokenize='unicode61');
+  CREATE INDEX IF NOT EXISTS idx_paper_chunks_paper ON paper_chunks(paperId, seq);
 `
 function quarantineUnreadableDatabase() {
   try {
@@ -430,6 +458,11 @@ function openDatabase() {
   throw lastError || new Error('无法初始化数据库')
 }
 const db = openDatabase()
+// Existing v1.0.x databases predate paper citations on chat messages.
+try {
+  const columns = db.prepare('PRAGMA table_info(chat_messages)').all().map((row) => row.name)
+  if (!columns.includes('citations')) db.exec("ALTER TABLE chat_messages ADD COLUMN citations TEXT NOT NULL DEFAULT '[]'")
+} catch (error) { console.error('[XINHU Hub] 聊天引用字段迁移失败:', fmtError(error)) }
 const q = {
   insertFile: db.prepare(`INSERT INTO files(path,name,ext,dir,size,mtime,kind,content)
     VALUES(?,?,?,?,?,?,?,?)
@@ -502,7 +535,7 @@ function writeGuarded(fn) {
   return out
 }
 
-// One backup per start, of the own v1.0.1 database only. Rotation happens
+// One backup per start, of the own v1.0.2 database only. Rotation happens
 // exclusively inside data/backups/v0922/; files that belong to a previous
 // deployment (data/backups/*.sqlite) are never rotated, renamed or deleted.
 function pruneOwnBackups() {
@@ -1290,22 +1323,27 @@ function saveChatConfig(body = {}) {
     return { ok: true, config: chatPublicConfig() }
   } catch (error) { return { error: '保存聊天配置失败：' + fmtError(error) } }
 }
+function parseCitations(value) {
+  try { const parsed = JSON.parse(String(value || '[]')); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
+}
 function chatMessages(limit = 80) {
   const n = Math.max(1, Math.min(200, Number(limit) || 80))
   try {
-    const rows = db.prepare('SELECT id, role, content, at FROM chat_messages ORDER BY id DESC LIMIT ?').all(n)
-    return rows.reverse().map((row) => ({ id: row.id, role: row.role, content: row.content, at: row.at }))
+    const rows = db.prepare('SELECT id, role, content, citations, at FROM chat_messages ORDER BY id DESC LIMIT ?').all(n)
+    return rows.reverse().map((row) => ({ id: row.id, role: row.role, content: row.content, citations: parseCitations(row.citations), at: row.at }))
   } catch { return [] }
 }
-function chatAppend(role, content) {
+function chatAppend(role, content, citations = []) {
   const at = Date.now()
-  const info = db.prepare('INSERT INTO chat_messages(role, content, at) VALUES (?,?,?)').run(String(role), String(content).slice(0, 20000), at)
-  return { id: Number(info.lastInsertRowid), role, content: String(content).slice(0, 20000), at }
+  const finalContent = String(content).slice(0, 20000)
+  const finalCitations = Array.isArray(citations) ? citations.slice(0, 8) : []
+  const info = db.prepare('INSERT INTO chat_messages(role, content, citations, at) VALUES (?,?,?,?)').run(String(role), finalContent, JSON.stringify(finalCitations), at)
+  return { id: Number(info.lastInsertRowid), role, content: finalContent, citations: finalCitations, at }
 }
 function chatClear() {
   try { db.prepare('DELETE FROM chat_messages').run(); return { ok: true } } catch (error) { return { error: fmtError(error) } }
 }
-function chatSystemPrompt(config) {
+function chatSystemPrompt(config, paperHits = []) {
   let text = '你正在一个本地数字中枢的「单线程模式」里和老板聊天。你叫“' + config.name + '”。\n' + config.persona +
     '\n要求：保持上面的性格和说话方式；回复自然、具体，不要长篇大论；不装真人、不编造没发生的事，不确定就说不知道；不替老板做决定。'
   if (config.workspace) {
@@ -1314,6 +1352,12 @@ function chatSystemPrompt(config) {
       const rows = db.prepare("SELECT name,path FROM files WHERE path LIKE ? ESCAPE '\\' ORDER BY mtime DESC LIMIT 5").all(escapeLike(config.workspace) + '\\%')
       if (rows.length) text += '\n这个工作区最近的文件：' + rows.map((row) => row.name).join('、') + '。'
     } catch {}
+  }
+  if (paperHits.length) {
+    text += '\n\n下面是本机论文库检索到的相关片段。回答论文问题时优先依据这些片段；引用时在句末标 [标题 §序号]，不要编造片段没写的结论。\n'
+    paperHits.forEach((hit, index) => {
+      text += `\n[论文${index + 1}]《${hit.title}》§${hit.seq}${hit.heading ? ' ' + hit.heading : ''}\n${hit.content.slice(0, 1800)}\n`
+    })
   }
   return text
 }
@@ -1343,16 +1387,240 @@ async function chatSend(message) {
   if (!config) return { code: 'CHAT_NOT_CONFIGURED', error: '还没有配置模型 API Key，先点右上角「设置」' }
   const user = chatAppend('user', text)
   const history = chatMessages(18).filter((row) => row.id !== user.id).slice(-16)
-  const messages = [{ role: 'system', content: chatSystemPrompt(config) }]
+  const paperHits = paperContext(text, 4)
+  const messages = [{ role: 'system', content: chatSystemPrompt(config, paperHits) }]
   history.forEach((row) => { if (row.role === 'user' || row.role === 'assistant') messages.push({ role: row.role, content: row.content }) })
   messages.push({ role: 'user', content: text })
   try {
     const reply = await chatModelCall(config, messages)
-    const assistant = chatAppend('assistant', reply)
-    return { ok: true, user, assistant, config: chatPublicConfig() }
+    const citations = paperHits.map((hit) => ({ title: hit.title, path: hit.path, seq: hit.seq, heading: hit.heading, snippet: hit.snippet }))
+    const assistant = chatAppend('assistant', reply, citations)
+    return { ok: true, user, assistant, citations, config: chatPublicConfig() }
   } catch (error) {
     return { code: 'CHAT_MODEL_ERROR', error: fmtError(error), user }
   }
+}
+
+// ── Paper library: extract, chunk, full-text search, chat citations ──────
+function normalizePaperText(text) {
+  return String(text == null ? '' : text)
+    .replace(/\r\n?/g, '\n')
+    .replace(/\u0000/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+function paperHeading(line) {
+  const value = String(line || '').trim()
+  if (!value || value.length > 90) return ''
+  if (/^#{1,4}\s+\S/.test(value)) return value.replace(/^#{1,4}\s+/, '').slice(0, 80)
+  if (/^第[一二三四五六七八九十百\d]+[章节篇部分]\s*/.test(value)) return value.slice(0, 80)
+  if (/^(摘要|关键词|引言|绪论|结论|参考文献|ABSTRACT|KEYWORDS|INTRODUCTION|CONCLUSION)\b/i.test(value)) return value.slice(0, 80)
+  return ''
+}
+function paperChunks(text) {
+  const clean = normalizePaperText(text)
+  if (!clean) return []
+  let blocks = clean.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean)
+  if (blocks.length === 1) {
+    blocks = clean.split(/(?<=[。！？.!?])\s+|\n/).map((block) => block.trim()).filter(Boolean)
+  }
+  const chunks = []
+  let current = ''
+  let heading = ''
+  const flush = () => {
+    const content = current.trim()
+    if (content.length >= 20) chunks.push({ content, heading })
+    current = ''
+  }
+  for (const block of blocks) {
+    const h = paperHeading(block.split('\n')[0])
+    if (h && block.length < 160) heading = h
+    if (current && current.length + block.length + 2 > PAPER_CHUNK_CHARS) {
+      const previous = current
+      flush()
+      const tail = previous.slice(-PAPER_CHUNK_OVERLAP)
+      current = (tail ? tail + '\n\n' : '') + block
+    } else {
+      current = current ? current + '\n\n' + block : block
+    }
+    while (current.length > PAPER_CHUNK_CHARS * 1.7) {
+      const cut = current.lastIndexOf('。', PAPER_CHUNK_CHARS)
+      const boundary = cut > PAPER_CHUNK_CHARS * 0.5 ? cut + 1 : PAPER_CHUNK_CHARS
+      chunks.push({ content: current.slice(0, boundary).trim(), heading })
+      current = current.slice(Math.max(0, boundary - PAPER_CHUNK_OVERLAP)).trim()
+    }
+  }
+  flush()
+  return chunks
+}
+function paperTitleFromText(text, fallback) {
+  const lines = normalizePaperText(text).split('\n').map((line) => line.trim()).filter(Boolean)
+  for (const line of lines.slice(0, 20)) {
+    const clean = line.replace(/^#{1,6}\s*/, '').replace(/\s+/g, ' ').trim()
+    if (clean.length < 4 || clean.length > 120) continue
+    if (/^(摘要|关键词|目录|abstract|keywords|contents|第[一二三四五六七八九十百\d]+[章节篇])/i.test(clean)) continue
+    if (/^\d+$/.test(clean)) continue
+    return clean.slice(0, 120)
+  }
+  return fallback
+}
+async function extractPaperText(file, ext) {
+  if (ext === 'pdf') {
+    let PDFParse
+    try { PDFParse = require('pdf-parse') } catch (error) { throw new Error('PDF 解析组件不可用：' + fmtError(error)) }
+    const buffer = await fsp.readFile(file)
+    let data
+    try { data = await PDFParse(buffer) } catch (error) { throw new Error('PDF 读取失败：' + fmtError(error)) }
+    return { text: data.text || '', pages: Number(data.numpages) || 0 }
+  }
+  if (ext === 'docx') {
+    let mammoth
+    try { mammoth = require('mammoth') } catch (error) { throw new Error('DOCX 解析组件不可用：' + fmtError(error)) }
+    try {
+      const result = await mammoth.extractRawText({ path: file })
+      return { text: result.value || '', pages: 0 }
+    } catch (error) { throw new Error('DOCX 读取失败：' + fmtError(error)) }
+  }
+  const raw = await fsp.readFile(file)
+  return { text: raw.toString('utf8').replace(/^\uFEFF/, ''), pages: 0 }
+}
+function paperOut(row) {
+  return {
+    id: Number(row.id), path: row.path, title: row.title, kind: row.kind,
+    chars: Number(row.chars) || 0, pages: Number(row.pages) || 0,
+    chunks: Number(row.chunks) || 0, importedAt: Number(row.importedAt) || 0, updatedAt: Number(row.updatedAt) || 0,
+  }
+}
+function paperList() {
+  try { return db.prepare('SELECT * FROM papers ORDER BY updatedAt DESC').all().map(paperOut) } catch { return [] }
+}
+function paperDeleteRows(paperId) {
+  const oldChunks = db.prepare('SELECT id FROM paper_chunks WHERE paperId = ?').all(paperId)
+  for (const row of oldChunks) {
+    try { db.prepare('DELETE FROM paper_chunks_fts WHERE rowid = ?').run(row.id) } catch {}
+  }
+  db.prepare('DELETE FROM paper_chunks WHERE paperId = ?').run(paperId)
+  db.prepare('DELETE FROM papers WHERE id = ?').run(paperId)
+}
+async function importPaper(rawPath) {
+  const resolved = resolvePath(rawPath)
+  if (!resolved) return { error: '路径无效' }
+  if (!insidePath(resolved, sources)) return { error: '论文必须在已索引的工作区内；先把所在目录加入工作区' }
+  const stat = statOrNull(resolved)
+  if (!stat || !stat.isFile()) return { error: '文件不存在或不是文件' }
+  const ext = extOf(resolved)
+  if (!PAPER_EXTS.has(ext)) return { error: '支持 PDF / DOCX / TXT / MD' }
+  if (stat.size > MAX_PAPER_BYTES) return { error: '论文超过 40 MB 上限' }
+  let extracted
+  try { extracted = await extractPaperText(resolved, ext) } catch (error) { return { error: fmtError(error) } }
+  const text = normalizePaperText(extracted.text).slice(0, 6_000_000)
+  if (text.length < 20) return { error: '没有读出正文；扫描版 PDF 请先 OCR，加密/图片 PDF 暂不支持' }
+  const chunks = paperChunks(text)
+  if (!chunks.length) return { error: '正文切块失败' }
+  const title = paperTitleFromText(text, path.basename(resolved, path.extname(resolved)).slice(0, 180) || '未命名论文')
+  const now = Date.now()
+  try {
+    const paper = transactional(() => {
+      const old = db.prepare('SELECT id FROM papers WHERE path = ?').get(resolved)
+      if (old) paperDeleteRows(Number(old.id))
+      const info = db.prepare('INSERT INTO papers(path,title,kind,chars,pages,chunks,importedAt,updatedAt) VALUES (?,?,?,?,?,?,?,?)')
+        .run(resolved, title, ext, text.length, Number(extracted.pages) || 0, chunks.length, now, now)
+      const paperId = Number(info.lastInsertRowid)
+      const insertChunk = db.prepare('INSERT INTO paper_chunks(paperId,seq,heading,content) VALUES (?,?,?,?)')
+      const insertFts = db.prepare('INSERT INTO paper_chunks_fts(rowid,content,heading) VALUES (?,?,?)')
+      chunks.forEach((chunk, index) => {
+        const chunkInfo = insertChunk.run(paperId, index + 1, chunk.heading || '', chunk.content)
+        insertFts.run(Number(chunkInfo.lastInsertRowid), chunk.content, chunk.heading || '')
+      })
+      return db.prepare('SELECT * FROM papers WHERE id = ?').get(paperId)
+    })
+    return { ok: true, paper: paperOut(paper), sample: chunks[0].content.slice(0, 300) }
+  } catch (error) { return { error: '论文入库失败：' + fmtError(error) } }
+}
+function paperDelete(id) {
+  const paper = db.prepare('SELECT * FROM papers WHERE id = ?').get(Number(id))
+  if (!paper) return { error: '论文不存在' }
+  try { transactional(() => paperDeleteRows(Number(id))); return { ok: true } } catch (error) { return { error: fmtError(error) } }
+}
+function pickPaperFile() {
+  return new Promise((resolve) => {
+    const script = [
+      'Add-Type -AssemblyName System.Windows.Forms',
+      "$d = New-Object System.Windows.Forms.OpenFileDialog",
+      "$d.Title = '选择论文'",
+      "$d.Filter = '论文 (*.pdf;*.docx;*.txt;*.md)|*.pdf;*.docx;*.txt;*.md|所有文件 (*.*)|*.*'",
+      'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.FileName) }',
+    ].join('; ')
+    let stdout = ''
+    let stderr = ''
+    let child
+    try { child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { windowsHide: true }) } catch (error) { return resolve({ error: fmtError(error) }) }
+    child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8') })
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8') })
+    child.on('error', (error) => resolve({ error: fmtError(error) }))
+    child.on('close', (code) => {
+      if (code !== 0) return resolve({ error: stderr.trim().slice(0, 300) || '选择文件失败' })
+      return resolve({ ok: true, path: stdout.trim() })
+    })
+  })
+}
+function paperSearch(text = '', limit = 12) {
+  const query = String(text || '').trim()
+  const max = Math.max(1, Math.min(30, Number(limit) || 12))
+  if (!query) return []
+  const candidates = []
+  const addCandidate = (value) => {
+    const term = String(value || '').replace(/["'*^:()\-]/g, ' ').trim()
+    if (term && !candidates.includes(term)) candidates.push(term)
+  }
+  query.split(/\s+/).filter(Boolean).forEach((term) => {
+    addCandidate(term)
+    const chinese = term.match(/[\u4e00-\u9fff]{2,}/g) || []
+    chinese.forEach((run) => {
+      if (run.length <= 4) addCandidate(run)
+      else for (let i = 0; i < run.length - 1; i += 1) addCandidate(run.slice(i, i + 2))
+    })
+    const latin = term.match(/[A-Za-z0-9_]{2,}/g) || []
+    latin.forEach(addCandidate)
+  })
+  const terms = candidates.slice(0, 16)
+  if (!terms.length) return []
+  try {
+    const match = terms.map((term) => `"${term.replace(/"/g, '')}"*`).join(' OR ')
+    const rows = db.prepare(`SELECT c.id, c.paperId, c.seq, c.heading, c.content, p.title, p.path, p.kind,
+        snippet(paper_chunks_fts, 0, '[[H]]', '[[/H]]', '…', 30) AS snippet, bm25(paper_chunks_fts) AS score
+      FROM paper_chunks_fts JOIN paper_chunks c ON c.id = paper_chunks_fts.rowid JOIN papers p ON p.id = c.paperId
+      WHERE paper_chunks_fts MATCH ? ORDER BY score LIMIT ?`).all(match, max)
+    if (rows.length) return rows.map(paperHitOut)
+  } catch {}
+  const likeTerms = terms.slice(0, 8)
+  const where = likeTerms.map(() => "(c.content LIKE ? ESCAPE '\\' OR c.heading LIKE ? ESCAPE '\\')").join(' OR ')
+  const params = []
+  likeTerms.forEach((term) => {
+    const like = `%${term.replace(/[\\%_]/g, '\\$&')}%`
+    params.push(like, like)
+  })
+  const rows = db.prepare(`SELECT c.id, c.paperId, c.seq, c.heading, c.content, p.title, p.path, p.kind,
+      substr(c.content, 1, 240) AS snippet, 0 AS score
+    FROM paper_chunks c JOIN papers p ON p.id = c.paperId
+    WHERE ${where} ORDER BY c.id DESC LIMIT ?`).all(...params, max)
+  return rows.map(paperHitOut)
+}
+function paperHitOut(row) {
+  const plain = String(row.content || '').replace(/\s+/g, ' ').trim()
+  const snippet = String(row.snippet || plain.slice(0, 240)).replace(/\s+/g, ' ').trim().slice(0, 500)
+  return {
+    chunkId: Number(row.id), paperId: Number(row.paperId), seq: Number(row.seq),
+    heading: String(row.heading || ''), title: row.title, path: row.path, kind: row.kind,
+    snippet, content: String(row.content || '').slice(0, 4000), score: Number(row.score) || 0,
+  }
+}
+function paperContext(query, max = 4) {
+  try {
+    if (!db.prepare('SELECT COUNT(*) AS n FROM papers').get().n) return []
+    return paperSearch(query, max).filter((hit) => hit.snippet)
+  } catch { return [] }
 }
 
 function parseImportFile(file) {
@@ -2164,6 +2432,30 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/chat/clear' && req.method === 'POST') {
       const result = chatClear()
       return result.error ? fail(res, 500, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/papers' && req.method === 'GET') {
+      return json(res, 200, { ok: true, papers: paperList() })
+    }
+    if (p === '/api/papers/import' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = await importPaper(body.path)
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/papers/pick' && req.method === 'POST') {
+      const result = await pickPaperFile()
+      return result.error ? fail(res, 400, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/papers/delete' && req.method === 'POST') {
+      const body = await readJsonBody(req, res)
+      if (!body) return
+      const result = paperDelete(body.id)
+      return result.error ? fail(res, 404, result.error) : json(res, 200, result)
+    }
+    if (p === '/api/papers/search' && req.method === 'GET') {
+      const q = url.searchParams.get('q') || ''
+      const limit = Number(url.searchParams.get('limit')) || 12
+      return json(res, 200, { ok: true, hits: paperSearch(q, limit) })
     }
     if (p === '/api/organize/suggestions' && req.method === 'GET') {
       try { return json(res, 200, organizeSuggestions()) } catch (error) { return fail(res, 500, '读取整理建议失败：' + fmtError(error)) }

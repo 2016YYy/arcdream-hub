@@ -1,4 +1,4 @@
-# runtime data / local configuration
+﻿# runtime data / local configuration
 data/
 *.sqlite
 *.sqlite-*
@@ -9,22 +9,19 @@ data/
 *.7z
 *.rar
 
-# local plugin config (use config.example.json)
-plugin/**/config.json
-
-# dependencies / editor / OS
+# dependencies / local config
 node_modules/
-.pnpm-store/
+plugin/**/config.json
 .env
 .env.*
-coverage/
+
+# editor / OS / temp
 dist/
+coverage/
 temp/
 tmp/
 .DS_Store
 Thumbs.db
-
-# build artifacts
 *.tmp
 *.bak
 *.bak-*
