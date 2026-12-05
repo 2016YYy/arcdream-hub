@@ -73,3 +73,16 @@
 
 - 插件 v1.0.4
 - 内置 Hub v1.0.4
+
+
+## 插件卡片与 DSH 工具说明
+
+插件包内置 `locale/zh.json` 与 `locale/en.json`，DSH「设置 → 插件」会显示「XINHU 数字中枢」标题和简介，不再只显示包名。
+
+注册的 18 个工具：
+
+- 中枢状态：`xinhu_hub_status`、`xinhu_hub_open`、`xinhu_hub_update`
+- 单线程：`xinhu_thread_context`、`xinhu_thread_search`、`xinhu_thread_append`
+- 文件与论文：`xinhu_files_search`、`xinhu_file_read`、`xinhu_papers_search`
+- 小说：`xinhu_novel_context`、`xinhu_novel_search`
+- 互通桥与记忆：`xinhu_bridge_route`、`xinhu_bridge_search`、`xinhu_bridge_recall`、`xinhu_bridge_import`、`xinhu_bridge_remember`、`xinhu_bridge_read`、`xinhu_bridge_open`
