@@ -476,6 +476,43 @@
     .starmap-freq-item { display: flex; align-items: center; gap: 4px; color: #8ca9c2; font-size: 8px; }
     .starmap-freq-item i { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
     .starmap-freq-item b { color: #dff8ff; font-weight: 600; }
+    .starmap-cat-legend {
+      position: absolute; left: 24px; top: 126px; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px 11px;
+      max-width: 700px; padding: 7px 9px; border: 1px solid rgba(112,226,255,.1); border-radius: 9px;
+      background: rgba(3, 11, 20, .52); backdrop-filter: blur(8px);
+    }
+    .starmap-cat-item { display: inline-flex; align-items: center; gap: 4px; color: #7898b0; font-size: 9px; white-space: nowrap; }
+    .starmap-cat-item i { width: 4px; height: 4px; border-radius: 50%; display: inline-block; }
+    .starmap-cat-item b { color: #dff8ff; font-weight: 600; }
+    .starmap-layer-legend {
+      position: absolute; left: 24px; top: 165px; z-index: 5; display: flex; gap: 9px; align-items: center;
+      padding: 4px 8px; border: 1px solid rgba(112,226,255,.08); border-radius: 7px;
+      background: rgba(3, 11, 20, .44); color: #6d8fa8; font-size: 8px; letter-spacing: .08em;
+    }
+    .starmap-layer-legend b { color: #a9d8ea; font-weight: 600; }
+    .starmap-help-toggle {
+      position: absolute; right: 24px; top: 86px; z-index: 6; padding: 5px 9px;
+      border: 1px solid rgba(112,226,255,.18); border-radius: 9px;
+      background: rgba(3,11,20,.62); color: #9fd8ef; font-size: 9px; cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+    .starmap-help-toggle:hover { border-color: rgba(159,230,255,.42); color: #dff8ff; }
+    .starmap-help {
+      position: absolute; right: 24px; top: 118px; z-index: 7; width: 268px; padding: 14px 15px;
+      border: 1px solid rgba(112,226,255,.2); border-radius: 13px;
+      background: rgba(4,13,24,.94); color: #a9c6d8; font-size: 11px; line-height: 1.8;
+      box-shadow: 0 16px 50px rgba(0,0,0,.5); backdrop-filter: blur(14px);
+    }
+    .starmap-help b { color: #e8f8ff; }
+    .starmap-help h4 { margin: 0 0 8px; color: #e8f8ff; font-size: 13px; letter-spacing: .04em; }
+    .starmap-help p { margin: 0 0 7px; }
+    .starmap-help em { color: #ffd479; font-style: normal; }
+    .starmap-help .help-close {
+      margin-top: 7px; width: 100%; padding: 6px 8px; border: 1px solid rgba(112,226,255,.18);
+      border-radius: 7px; background: rgba(112,226,255,.06); color: #bfeaff; font-size: 10px; cursor: pointer;
+    }
+    .starmap-help .help-close:hover { background: rgba(112,226,255,.12); }
+    @media (max-width: 820px) { .starmap-help-toggle { top: 76px; right: 14px; } .starmap-help { top: 108px; right: 14px; width: min(268px, calc(100vw - 28px)); } }
     @keyframes auroraDrift { 0% { transform: translate3d(-2%, -1%, 0) scale(1); } 50% { transform: translate3d(2%, 1.6%, 0) scale(1.04); } 100% { transform: translate3d(1%, -1.5%, 0) scale(1.02); } }
     @keyframes livePulse { 0%, 100% { opacity: .5; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.2); } }
     @keyframes spotlightIn { from { opacity: 0; transform: translateY(7px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -825,7 +862,19 @@
         <div class="starmap-spotlight" id="starmapSpotlight" hidden></div>
         <div class="starmap-tooltip" id="starmapTooltip" hidden></div>
         <div class="starmap-hint">滚轮缩放 · 拖动平移 · 双击复位 · 点击节点查看</div>
+        <button class="starmap-help-toggle" id="starmapHelpToggle" type="button">? 怎么看</button>
+        <div class="starmap-help" id="starmapHelp" hidden>
+          <h4>这张图怎么看</h4>
+          <p><b>颜色</b> = 记忆分类，同一颜色的星群是一个主题。</p>
+          <p><b>大小 / 光圈</b> = 调用热度：越大越常用，金色是热，青色是温，小点是冷。</p>
+          <p><b>三层</b> = L1 高频、L2 信息、L3 沉淀；越常用的分类越靠里。</p>
+          <p><b>连线</b> = 节点和分类之间的关系；点节点看详情，滚轮缩放，拖动平移。</p>
+          <p><em>第一次看：先找自己最常用的分类，再顺着线看它连着谁。</em></p>
+          <button class="help-close" id="starmapHelpClose" type="button">知道了</button>
+        </div>
         <div class="starmap-freq-legend" id="starmapFreqLegend" hidden></div>
+        <div class="starmap-cat-legend" id="starmapCatLegend" hidden></div>
+        <div class="starmap-layer-legend" id="starmapLayerLegend" hidden><span><b>L0</b> 核心</span><span><b>L1</b> 高频</span><span><b>L2</b> 信息</span><span><b>L3</b> 沉淀</span></div>
       </div>
     </section>
 
@@ -2498,6 +2547,12 @@
           '<span class="starmap-freq-item"><i style="background:#ffd479"></i>热 <b>' + num(freq.hot) + '</b></span>' +
           '<span class="starmap-freq-item"><i style="background:#73e7ff"></i>温 <b>' + num(freq.warm) + '</b></span>' +
           '<span class="starmap-freq-item"><i style="background:#6b7f99"></i>冷 <b>' + num(freq.cold) + '</b></span>';
+        var cats = data.memoryGroups || [];
+        $('starmapCatLegend').hidden = !cats.length;
+        $('starmapCatLegend').innerHTML = cats.map(function (group) {
+          return '<span class="starmap-cat-item"><i style="background:' + group.color + '"></i>' + esc(group.name) + ' <b>' + num(group.count) + '</b></span>';
+        }).join('');
+        $('starmapLayerLegend').hidden = !cats.length;
         $('starmapRecent').innerHTML = starmapRecentHtml(data);
         $('starmapTimeline').innerHTML = starmapTimelineHtml(data);
         $('starmapTimelineMeta').textContent = (data.timeline || []).length + ' 个活跃日 · ' + ((data.timeline || []).reduce(function (n, d) { return n + d.count; }, 0)) + ' 个节点';
@@ -2527,6 +2582,38 @@
         if (hits >= 1 || age <= 3 * 86400000) return 'hot';
         if (age <= 45 * 86400000) return 'warm';
         return 'cold';
+      }
+      var MEMORY_GROUPS = [
+        { key: 'live', name: '直播日常', color: '#65ffd4' },
+        { key: 'ai', name: 'AI 创作', color: '#c59bff' },
+        { key: 'visual', name: '影视生活', color: '#ff9dce' },
+        { key: 'video-other', name: '其他视频', color: '#8ba7ff' },
+        { key: 'persona', name: '人设身份', color: '#91dbff' },
+        { key: 'pref', name: '偏好', color: '#ffd479' },
+        { key: 'rule', name: '规则约定', color: '#ffb082' },
+        { key: 'project', name: '经历项目', color: '#b8a1ff' },
+        { key: 'material', name: '素材项目', color: '#7fe3ff' },
+        { key: 'other', name: '其他', color: '#6f8fae' },
+      ];
+      function memoryGroupKey(row) {
+        var kind = String(row.kind || '');
+        var text = String(row.title || '') + ' ' + String(row.content || '').slice(0, 220);
+        if (kind === 'video') {
+          if (/直播|主播|大肥鱼|PK|连麦|打赏|观众|粉丝|唱歌|点歌|星露谷|游戏/.test(text)) return 'live';
+          if (/AI|人工智能|生成|绘画|漫剧|短剧|特效|创作|模型|Flova|二次元/.test(text)) return 'ai';
+          if (/猫|狗|宠物|萌宠|美食|旅行|日常|家庭|孩子|vlog|生活|影视|电影|电视剧|解说|剧情|动漫|动画|片段|军事|历史|二战|战争|武器/.test(text)) return 'visual';
+          return 'video-other';
+        }
+        if (/persona|人设|身份|voice/i.test(kind)) return 'persona';
+        if (kind === 'preference') return 'pref';
+        if (/town-policy|长期约定|规则/.test(kind)) return 'rule';
+        if (/经历|project|项目/.test(kind)) return 'project';
+        if (/素材|路径/.test(kind)) return 'material';
+        return 'other';
+      }
+      function memoryGroupDef(key) {
+        for (var i = 0; i < MEMORY_GROUPS.length; i++) if (MEMORY_GROUPS[i].key === key) return MEMORY_GROUPS[i];
+        return MEMORY_GROUPS[MEMORY_GROUPS.length - 1];
       }
       function buildStarmapData(status, workspaces, recent, bridge, bridgeMemory) {
         var map = {};
@@ -2563,7 +2650,6 @@
         var kindColor = { video: '#65ffd4', persona: '#c59bff', '身份': '#91dbff', preference: '#ff9dce', 'town-policy': '#ffd479', '身份与长期约定': '#ffd479', '经历': '#ffb082', '人物': '#b8a1ff', '人物标签': '#b8a1ff', '素材路径': '#8ba7ff' };
         var freqColor = { hot: '#ffcf6b', warm: '#73e7ff', cold: '#6f8fae' };
         // Frequency ranks: real click counts dominate, recency breaks ties.
-        // With no click history this still gives a real hot/warm/cold gradient.
         var ranked = memRows.map(function (row, index) {
           return { row: row, index: index, hits: Number(row.hits) || 0, updated: Number(row.updatedAt || row.createdAt) || 0 };
         }).sort(function (a, b) { return (b.hits - a.hits) || (b.updated - a.updated); });
@@ -2575,13 +2661,17 @@
         var memories = memRows.map(function (row, index) {
           var kind = row.kind || '记忆';
           var freq = layerMap[row.id] || 'cold';
-          var color = freqColor[freq] || kindColor[kind] || '#8ba7ff';
+          var groupKey = memoryGroupKey(row);
+          var group = memoryGroupDef(groupKey);
           return Object.assign({}, row, {
             key: 'mem:' + (row.id || index), type: 'memory', name: row.title || row.kind || ('记忆 ' + row.id), kind: kind,
-            color: color, parent: 'freq-' + freq, freq: freq, hits: Number(row.hits) || 0,
+            color: group.color, parent: 'cat-memory', group: groupKey, groupName: group.name, freq: freq, hits: Number(row.hits) || 0,
             day: starDayKey(row.updatedAt || row.createdAt), mtime: row.updatedAt || row.createdAt, order: index,
           });
         });
+        var memoryGroups = MEMORY_GROUPS.map(function (group) {
+          return { key: group.key, name: group.name, color: group.color, count: memories.filter(function (m) { return m.group === group.key; }).length };
+        }).filter(function (group) { return group.count > 0; });
         var freqCounts = { hot: 0, warm: 0, cold: 0 };
         memories.forEach(function (m) { freqCounts[m.freq]++; });
         var galaxyNodes = [];
@@ -2615,7 +2705,7 @@
         return {
           status: status, workspaces: workspaces, recent: recent, bridge: bridge,
           bridgeMemories: memories, memoryTotal: (bridge && bridge.memory && bridge.memory.entries) || memories.length,
-          freqCounts: freqCounts,
+          freqCounts: freqCounts, memoryGroups: memoryGroups,
           nodes: wsNodes, categories: categories,
           galaxyNodes: galaxyNodes, timeline: timeline,
         };
@@ -2793,7 +2883,9 @@
         }
         cloud(starmap.w * .53, starmap.h * .46, starmap.w * .27, starmap.h * .24, 'rgba(37,116,224,.20)');
         cloud(starmap.w * .72, starmap.h * .42, starmap.w * .29, starmap.h * .24, 'rgba(44,102,190,.16)');
-        cloud(starmap.w * .20, starmap.h * .18, starmap.w * .22, starmap.h * .20, 'rgba(128,70,190,.13)');
+        cloud(starmap.w * .18, starmap.h * .22, starmap.w * .26, starmap.h * .24, 'rgba(128,70,190,.15)');
+        cloud(starmap.w * .20, starmap.h * .80, starmap.w * .30, starmap.h * .24, 'rgba(95,57,180,.16)');
+        cloud(starmap.w * .78, starmap.h * .30, starmap.w * .24, starmap.h * .22, 'rgba(37,155,205,.14)');
         var vignette = g.createRadialGradient(starmap.w * .5, starmap.h * .48, Math.min(starmap.w, starmap.h) * .24, starmap.w * .5, starmap.h * .48, Math.max(starmap.w, starmap.h) * .62);
         vignette.addColorStop(0, 'rgba(0,0,0,0)');
         vignette.addColorStop(1, 'rgba(1,4,10,.62)');
@@ -2847,20 +2939,20 @@
         var groups = { category: [], workspace: [], file: [], memory: [] };
         nodes.forEach(function (n) { if (groups[n.type]) groups[n.type].push(n); });
         var specs = compact ? {
-          category: { radius: Math.min(w, h) * 0.32, ry: 0.78, start: -Math.PI / 2, r: 7.5 },
-          workspace: { radius: Math.min(w, h) * 0.40, ry: 0.74, start: -Math.PI / 2 + 0.55, r: 6.5 },
-          file: { radius: Math.min(w, h) * 0.47, ry: 0.6, start: -Math.PI / 2 - 0.9, r: 2.7 },
-          memory: { radius: Math.min(w, h) * 0.38, ry: 0.62, start: -Math.PI / 2 + 0.2, r: 2.2 },
+          category: { radius: Math.min(w, h) * 0.43, ry: 0.72, start: -Math.PI / 2, r: 8 },
+          workspace: { radius: Math.min(w, h) * 0.50, ry: 0.64, start: -Math.PI / 2 + 0.55, r: 6.5 },
+          file: { radius: Math.min(w, h) * 0.57, ry: 0.58, start: -Math.PI / 2 - 0.9, r: 2.7 },
+          memory: { radius: Math.min(w, h) * 0.34, ry: 0.6, start: -Math.PI / 2 + 0.2, r: 2.5 },
         } : {
-          category: { radius: Math.min(w, h) * 0.32, ry: 0.72, start: -Math.PI / 2, r: 8 },
-          workspace: { radius: Math.min(w, h) * 0.40, ry: 0.64, start: -Math.PI / 2 + 0.55, r: 6.5 },
-          file: { radius: Math.min(w, h) * 0.47, ry: 0.58, start: -Math.PI / 2 - 0.9, r: 2.7 },
+          category: { radius: Math.min(w, h) * 0.55, ry: 0.72, start: -Math.PI / 2, r: 8 },
+          workspace: { radius: Math.min(w, h) * 0.60, ry: 0.64, start: -Math.PI / 2 + 0.55, r: 6.5 },
+          file: { radius: Math.min(w, h) * 0.66, ry: 0.50, start: -Math.PI / 2 - 0.9, r: 2.7 },
           memory: { radius: Math.min(w, h) * 0.34, ry: 0.6, start: -Math.PI / 2 + 0.2, r: 2.5 },
         };
         var out = [];
         Object.keys(groups).forEach(function (type) {
           var group = groups[type].slice();
-          if (compact) group = group.slice(0, type === 'memory' ? 10 : type === 'file' ? 8 : group.length);
+          if (compact) group = group.slice(0, type === 'memory' ? 40 : type === 'file' ? 8 : group.length);
           var spec = specs[type];
           var perRing = type === 'memory' ? 16 : type === 'file' ? 14 : group.length;
           group.forEach(function (node, index) {
@@ -2880,45 +2972,75 @@
             }));
           });
         });
-        var posByKey = {};
-        out.forEach(function (n) { posByKey[n.key] = n; });
         out = out.filter(function (n) { return n.type !== 'memory'; });
         var minSide = Math.min(w, h);
-        var ringSpecs = [
-          { key: 'freq-hot', radius: minSide * (compact ? .15 : .12), ry: .78, color: '#ffd479', label: '热记忆' },
-          { key: 'freq-warm', radius: minSide * (compact ? .25 : .21), ry: .72, color: '#73e7ff', label: '温记忆' },
-          { key: 'freq-cold', radius: minSide * (compact ? .35 : .30), ry: .66, color: '#6b7f99', label: '冷记忆' },
-        ];
+        var memNodes = groups.memory.slice();
+        var groupList = (state.starmap && state.starmap.memoryGroups) || [];
+        var layerOf = { live: 1, ai: 1, visual: 2, 'video-other': 2, persona: 2, pref: 3, rule: 3, project: 3, material: 3, other: 3 };
+        var layerRadius = { 1: minSide * (compact ? .17 : .16), 2: minSide * (compact ? .32 : .315), 3: minSide * (compact ? .44 : .435) };
+        var layerBands = {
+          1: { inner: .07, outer: .25, color: '#ffcf6b' },
+          2: { inner: .26, outer: .37, color: '#73e7ff' },
+          3: { inner: .38, outer: .49, color: '#c59bff' },
+        };
+        var layerList = { 1: [], 2: [], 3: [] };
+        groupList.forEach(function (group) {
+          var layer = layerOf[group.key] || 3;
+          group.layer = layer;
+          layerList[layer].push(group);
+        });
+        var catCenters = {};
+        [1, 2, 3].forEach(function (layer) {
+          var list = layerList[layer];
+          var startAngle = -Math.PI / 2 + (layer - 1) * 0.28;
+          list.forEach(function (group, i) {
+            var angle = startAngle + (i / Math.max(1, list.length)) * Math.PI * 2;
+            var radius = layerRadius[layer] * (1 + (i % 2) * 0.035);
+            catCenters[group.key] = {
+              x: cx + Math.cos(angle) * radius,
+              y: cy + Math.sin(angle) * radius * 0.72,
+              angle: angle,
+              layer: layer,
+            };
+          });
+        });
+        starmap.memoryGroups = [];
+        groupList.forEach(function (group) {
+          var nodes = memNodes.filter(function (node) { return node.group === group.key; });
+          if (!nodes.length) return;
+          var center = catCenters[group.key];
+          if (!center) return;
+          var band = layerBands[center.layer] || layerBands[3];
+          var bandHalf = ((band.outer - band.inner) * minSide) / 2;
+          var maxR = Math.max(compact ? 26 : 34, Math.min(compact ? 64 : 70, bandHalf - 8, 14 + Math.sqrt(nodes.length) * (compact ? 9 : 15)));
+          nodes.sort(function (a, b) {
+            var order = { hot: 0, warm: 1, cold: 2 };
+            return (order[a.freq] - order[b.freq]) || (a.order - b.order);
+          });
+          nodes.forEach(function (node, index) {
+            var freq = node.freq || 'cold';
+            var rank = index / Math.max(1, nodes.length - 1);
+            var radius = 12 + rank * maxR + (index % 3) * 4;
+            var angle = index * 2.39996 + center.angle;
+            var rr = compact ? (freq === 'hot' ? 3.5 : freq === 'warm' ? 2.8 : 2.1) : (freq === 'hot' ? 5.2 : freq === 'warm' ? 3.6 : 2.5);
+            out.push(Object.assign({}, node, {
+              x: center.x + Math.cos(angle) * radius,
+              y: center.y + Math.sin(angle) * radius * 0.8,
+              r: rr,
+              angle: angle,
+              phase: index * 1.7,
+            }));
+          });
+          starmap.memoryGroups.push({
+            key: group.key, name: group.name, color: group.color, count: nodes.length,
+            x: center.x, y: center.y, angle: center.angle, maxR: maxR, layer: center.layer,
+          });
+        });
+        starmap.layerBands = [1, 2, 3].map(function (layer) {
+          var band = layerBands[layer];
+          return { layer: layer, inner: minSide * band.inner, outer: minSide * band.outer, color: band.color, label: layer === 1 ? 'L1 高频' : layer === 2 ? 'L2 信息' : 'L3 沉淀' };
+        });
         starmap.freqRings = [];
-        ringSpecs.forEach(function (spec, layerIndex) {
-          var layerNode = posByKey[spec.key];
-          var count = 0;
-          var angle = -Math.PI / 2 + layerIndex * 2.2;
-          if (layerNode) {
-            layerNode.x = cx + Math.cos(angle) * spec.radius;
-            layerNode.y = cy + Math.sin(angle) * spec.radius * spec.ry;
-            layerNode.r = 6;
-            layerNode.angle = angle;
-            layerNode.ringLabel = spec.label;
-          }
-          starmap.freqRings.push({ radius: spec.radius, ry: spec.ry, color: spec.color, label: spec.label, count: 0, nodeKey: spec.key });
-        });
-        groups.memory.forEach(function (node) {
-          var freq = node.freq || 'cold';
-          var ring = starmap.freqRings[freq === 'hot' ? 0 : freq === 'warm' ? 1 : 2];
-          if (!ring) return;
-          var idx = ring.count++;
-          var angle = -Math.PI / 2 + ((idx + 0.5) / Math.max(1, groups.memory.filter(function (m) { return (m.freq || 'cold') === freq; }).length)) * Math.PI * 2;
-          var radiusOffset = (idx % 3) * (compact ? 5 : 8);
-          var rr = compact ? (freq === 'hot' ? 3 : freq === 'warm' ? 2.4 : 1.9) : (freq === 'hot' ? 4.2 : freq === 'warm' ? 3 : 2.2);
-          out.push(Object.assign({}, node, {
-            x: cx + Math.cos(angle) * (ring.radius + radiusOffset),
-            y: cy + Math.sin(angle) * (ring.radius + radiusOffset) * ring.ry,
-            r: rr,
-            angle: angle,
-            phase: idx * 1.7,
-          }));
-        });
         return out;
       }
       function starmapApplyCamera(ctx) {
@@ -3002,7 +3124,7 @@
           tip.style.left = Math.round(screen.x) + 'px';
           tip.style.top = Math.round(screen.y - (hover.r + 8) * starmap.camera.zoom) + 'px';
           tip.textContent = hover.name + (hover.type === 'workspace' ? (hover.count ? ' · ' + num(hover.count) + ' 文件' : ' · 候选区') : '') +
-            (hover.type === 'memory' ? ' · ' + (hover.freq === 'hot' ? '热' : hover.freq === 'warm' ? '温' : '冷') + '记忆' + (hover.hits ? ' · 调用 ' + hover.hits + ' 次' : '') : '');
+            (hover.type === 'memory' ? ' · ' + (hover.groupName || '记忆') + ' · ' + (hover.freq === 'hot' ? '热' : hover.freq === 'warm' ? '温' : '冷') + '记忆' + (hover.hits ? ' · 调用 ' + hover.hits + ' 次' : '') : '');
         } else {
           starmap.canvas.style.cursor = 'grab';
           tip.hidden = true;
@@ -3154,6 +3276,87 @@
           ctx.stroke();
         });
         ctx.setLineDash([]);
+        (starmap.layerBands || []).forEach(function (band) {
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, band.outer, band.outer * 0.72, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy, band.inner, band.inner * 0.72, 0, 0, Math.PI * 2, true);
+          ctx.fillStyle = band.color + '05';
+          ctx.fill('evenodd');
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, band.outer, band.outer * 0.72, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = band.color + '1c';
+          ctx.lineWidth = 0.75;
+          ctx.setLineDash([2, 9]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          var mid = (band.inner + band.outer) / 2;
+          ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = band.color + '66';
+          ctx.fillText(band.label, cx - mid - 8, cy + 3);
+        });
+        // category constellations: each cluster is a real meaning group
+        var catGroups = starmap.memoryGroups || [];
+        var catByKey = {};
+        catGroups.forEach(function (group) { catByKey[group.key] = group; });
+        // soft colored nebulae are what made the old map feel like a galaxy
+        catGroups.forEach(function (group) {
+          var halo = glowSprite(group.color);
+          var hs = Math.max(180, group.maxR * 4.2);
+          ctx.globalAlpha = state.starmapDay ? 0.055 : 0.14;
+          ctx.drawImage(halo, group.x - hs / 2, group.y - hs / 2, hs, hs);
+        });
+        ctx.globalAlpha = 1;
+        // faint inter-cluster web; curved, not radial spokes
+        catGroups.forEach(function (group, index) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.quadraticCurveTo((cx + group.x) / 2, (cy + group.y) / 2 - 18, group.x, group.y);
+          ctx.strokeStyle = group.color + '24';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          catGroups.slice(index + 1).forEach(function (other) {
+            var dist = Math.hypot(other.x - group.x, other.y - group.y);
+            if (dist > Math.min(w, h) * 0.58) return;
+            ctx.beginPath();
+            ctx.moveTo(group.x, group.y);
+            ctx.quadraticCurveTo((group.x + other.x) / 2 + 12, (group.y + other.y) / 2 - 16, other.x, other.y);
+            ctx.strokeStyle = group.color + '09';
+            ctx.lineWidth = 0.45;
+            ctx.stroke();
+          });
+        });
+        nodes.forEach(function (node) {
+          if (node.type !== 'memory') return;
+          var group = catByKey[node.group];
+          if (!group) return;
+          ctx.beginPath();
+          ctx.moveTo(group.x, group.y);
+          ctx.quadraticCurveTo((group.x + node.x) / 2 + 7, (group.y + node.y) / 2 - 9, node.x, node.y);
+          ctx.strokeStyle = group.color + '26';
+          ctx.lineWidth = 0.55;
+          ctx.stroke();
+        });
+        catGroups.forEach(function (group, catIndex) {
+          var maxR = group.maxR || 60;
+          ctx.beginPath();
+          ctx.ellipse(group.x, group.y, maxR + 8, (maxR + 8) * 0.8, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = group.color + '16';
+          ctx.lineWidth = 0.6;
+          ctx.setLineDash([2, 9]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.save();
+          ctx.globalAlpha = 0.3;
+          var halo = glowSprite(group.color);
+          var hs = Math.max(44, maxR * 1.6);
+          ctx.drawImage(halo, group.x - hs / 2, group.y - hs / 2, hs, hs);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(group.x, group.y, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = group.color;
+          ctx.fill();
+        });
         // connections: flat translucent strokes are much cheaper than a fresh
         // gradient per node and avoid visible banding during animation.
         nodes.forEach(function (n) {
@@ -3193,10 +3396,19 @@
             ctx.globalAlpha = alpha;
             if (type === 'file' || type === 'memory') {
               var gs = glowSprite(node.color);
-              var gsz = node.r * 10;
+              var gsz = node.r * (type === 'memory' ? 14 : 10);
               ctx.drawImage(gs, node.x - gsz / 2, node.y - gsz / 2, gsz, gsz);
               ctx.beginPath(); ctx.arc(node.x, node.y, hovered ? node.r + 1.2 : node.r, 0, Math.PI * 2);
               ctx.fillStyle = node.color; ctx.fill();
+              if (node.type === 'memory' && node.freq && node.freq !== 'cold') {
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.r + (node.freq === 'hot' ? 2.6 : 1.7), 0, Math.PI * 2);
+                ctx.strokeStyle = node.freq === 'hot' ? '#ffcf6b' : '#73e7ff';
+                ctx.globalAlpha = node.freq === 'hot' ? 0.95 : 0.55;
+                ctx.lineWidth = node.freq === 'hot' ? 1.2 : 0.75;
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+              }
               if (hovered) {
                 ctx.font = '500 8px "Microsoft YaHei", system-ui, sans-serif';
                 ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(225,244,255,.92)';
@@ -3221,6 +3433,30 @@
             }
             ctx.globalAlpha = 1;
           });
+        });
+        // category badges sit above the constellation, like the old hub's zone labels
+        catGroups.forEach(function (group) {
+          var text = group.name + ' · ' + group.count;
+          ctx.font = '650 10.5px "Microsoft YaHei", system-ui, sans-serif';
+          var tw = ctx.measureText(text).width;
+          var bw = tw + 22, bh = 22;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(group.x - bw / 2, group.y - bh / 2, bw, bh, 10);
+          else ctx.rect(group.x - bw / 2, group.y - bh / 2, bw, bh);
+          ctx.fillStyle = 'rgba(3,10,20,.9)';
+          ctx.fill();
+          ctx.strokeStyle = group.color + '77';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(group.x - bw / 2 + 9, group.y, 2.1, 0, Math.PI * 2);
+          ctx.fillStyle = group.color;
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(235,248,255,.94)';
+          ctx.fillText(text, group.x - bw / 2 + 14, group.y + 1);
+          ctx.textBaseline = 'alphabetic';
         });
         ctx.restore();
         starmap.raf = requestAnimationFrame(drawStarmap);
@@ -4152,6 +4388,18 @@
           if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); return; }
           if (stage.requestFullscreen) stage.requestFullscreen().catch(function () { toast('浏览器不允许全屏'); });
         });
+        $('starmapHelpToggle') && $('starmapHelpToggle').addEventListener('click', function () {
+          var help = $('starmapHelp');
+          if (help) help.hidden = !help.hidden;
+        });
+        $('starmapHelpClose') && $('starmapHelpClose').addEventListener('click', function () {
+          var help = $('starmapHelp');
+          if (help) help.hidden = true;
+          try { localStorage.setItem('xinhuStarmapHelpSeen', '1'); } catch (error) {}
+        });
+        try {
+          if (!localStorage.getItem('xinhuStarmapHelpSeen') && $('starmapHelp')) $('starmapHelp').hidden = false;
+        } catch (error) {}
         $('starmapMenu').addEventListener('click', function (e) {
           e.stopPropagation();
           $('starmapMenuPanel').hidden = !$('starmapMenuPanel').hidden;
