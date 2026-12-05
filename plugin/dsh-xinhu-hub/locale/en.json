@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "XINHU Digital Hub",
+    "description": "A local-first digital hub for file indexing, workspace interoperability, shared memory, star map, and DSH tool backends; starts the Hub automatically and supports GitHub Release updates with rollback."
+  }
+}
