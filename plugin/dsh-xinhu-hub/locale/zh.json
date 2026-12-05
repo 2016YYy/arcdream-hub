@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "XINHU 数字中枢",
+    "description": "本地优先的数字中枢：文件索引、工作区互通、共用记忆、星图与 DSH 工具后端；自动启动 Hub，支持 GitHub Release 更新与失败回滚。"
+  }
+}
