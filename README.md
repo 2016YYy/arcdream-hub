@@ -290,3 +290,16 @@ XINHU-Hub-1.0.4/
 - 域名署名：**www.xinhuwangluo.com**
 - 独立版本：**不接入 DSH**
 - 改动记录：v1.0.4 = DSH 工具直连（文件/论文/小说/单线程聊天存档，自动捕获、紧凑检索省 token） + 小说模式 + 论文库 + 星云网页
+
+
+## 插件卡片与工具说明
+
+v1.0.4 的 `dsh-xinhu-hub` 插件包内置 `locale/zh.json` / `locale/en.json`，DSH「设置 → 插件」显示标题「XINHU 数字中枢」和简介。
+
+注册 18 个工具，按用途分组：
+
+- 中枢状态：`xinhu_hub_status`、`xinhu_hub_open`、`xinhu_hub_update`
+- 单线程：`xinhu_thread_context`、`xinhu_thread_search`、`xinhu_thread_append`
+- 文件与论文：`xinhu_files_search`、`xinhu_file_read`、`xinhu_papers_search`
+- 小说：`xinhu_novel_context`、`xinhu_novel_search`
+- 互通桥与记忆：`xinhu_bridge_route`、`xinhu_bridge_search`、`xinhu_bridge_recall`、`xinhu_bridge_import`、`xinhu_bridge_remember`、`xinhu_bridge_read`、`xinhu_bridge_open`
