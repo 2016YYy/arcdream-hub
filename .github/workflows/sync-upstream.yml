@@ -1,0 +1,27 @@
+name: Sync Upstream (No Build)
+
+# 仅定时把上游默认分支同步到本 Fork；不执行任何构建、打包或发 Release。
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Sync fork with upstream (no build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge upstream into fork
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${{ github.event.repository.default_branch }}"
+          echo "Syncing ${{ github.repository }} (branch: $BRANCH) with upstream..."
+          gh api -X POST "repos/${{ github.repository }}/merge-upstream" \
+            -f branch="$BRANCH" \
+            --silent \
+            && echo "OK: upstream merged into fork." \
+            || echo "::warning::Nothing synced this run (already up-to-date or divergent conflict). No build was run."
