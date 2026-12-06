@@ -152,6 +152,13 @@
     .memory-row h4 { margin: 0; color: #e9f6ff; font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .memory-row p { margin: 2px 0 0; color: #7f98b5; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .memory-row .tags { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
+    .memory-filters { display: flex; gap: 5px; flex-wrap: wrap; padding: 8px 11px; border-bottom: 1px solid var(--line); }
+    .memory-filters button {
+      border: 1px solid rgba(112,226,255,.12); border-radius: 7px; padding: 4px 8px;
+      background: rgba(3,11,20,.5); color: #7898b0; font-size: 9.5px; cursor: pointer;
+    }
+    .memory-filters button.active { border-color: rgba(112,226,255,.38); background: rgba(112,226,255,.1); color: #dff8ff; }
+    .memory-filters button:hover { color: #dff8ff; }
     .memory-time { color: #5f7996; font-size: 9px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag { border: 1px solid rgba(176,140,255,.25); border-radius: 999px; padding: 0 6px; font-size: 9px; color: #bda6ff; background: rgba(176,140,255,.07); }
     .tag-lock { border-color: rgba(255,212,121,.3); color: #e8cf8f; background: rgba(255,212,121,.07); }
@@ -1091,8 +1098,14 @@
       <div id="legacyMemoryBanner"></div>
       <div class="memory-layout">
         <section class="card panel">
-          <div class="panel-head"><b>全部记忆</b><span id="memoryMeta">—</span></div>
-          <div style="padding:9px 11px;border-bottom:1px solid var(--line)"><input class="text-input" id="memorySearch" placeholder="搜记忆…… 按 Esc 清空" style="height:34px;font-size:12px" aria-label="搜索记忆"></div>
+          <div class="panel-head"><b>记忆列表</b><span id="memoryMeta">—</span></div>
+          <div style="padding:9px 11px 0"><input class="text-input" id="memorySearch" placeholder="搜记忆…… 按 Esc 清空" style="height:34px;font-size:12px" aria-label="搜索记忆"></div>
+          <div class="memory-filters" id="memoryFilters">
+            <button type="button" data-memory-filter="local" class="active">本地记忆</button>
+            <button type="button" data-memory-filter="bridge">共用记忆</button>
+            <button type="button" data-memory-filter="video">观看记录</button>
+            <button type="button" data-memory-filter="all">全部</button>
+          </div>
           <div class="memory-list" id="memoryList"></div>
         </section>
         <section class="card memory-editor" id="memoryEditor">
@@ -1237,7 +1250,7 @@
         indexBaselineSet: false, lastIndexedAt: 0,
         searchTimer: 0, memoryTimer: 0,
         previewPath: '', previewRow: null, previewSeq: 0,
-        memories: [], memorySelected: null, memoryQuery: '', memorySnapshot: null, memoryBusy: false,
+        memories: [], memorySelected: null, memoryQuery: '', memoryFilter: 'local', memorySnapshot: null, memoryBusy: false,
         workspaces: [], detected: [], suggestions: null, ops: [],
         loaded: { starmap: false, chat: false, papers: false, novel: false, memory: false, workspaces: false, detected: false, organize: false, bridge: false },
         starmap: null, starmapReady: false, starmapHover: null,
@@ -2079,14 +2092,43 @@
             var ratio = bridgeRows.length ? index / bridgeRows.length : 1;
             m.freq = ratio < 0.14 ? 'hot' : ratio < 0.46 ? 'warm' : 'cold';
           });
-          state.memories = local.concat(bridgeRows);
+          var all = local.concat(bridgeRows);
+          var videoRows = bridgeRows.filter(function (m) { return m.kind === 'video'; });
+          var filter = state.memoryFilter || 'local';
+          var filtered = filter === 'local' ? local
+            : filter === 'bridge' ? bridgeRows
+            : filter === 'video' ? videoRows
+            : all;
+          state.memories = filtered;
+          state.memoryAll = all;
+          var counts = { local: local.length, bridge: bridgeRows.length, video: videoRows.length, all: all.length };
+          if ($('memoryFilters')) {
+            Array.prototype.forEach.call($('memoryFilters').querySelectorAll('button'), function (button) {
+              var key = button.getAttribute('data-memory-filter');
+              var labels = { local: '本地记忆', bridge: '共用记忆', video: '观看记录', all: '全部' };
+              button.textContent = labels[key] + ' ' + counts[key];
+              button.classList.toggle('active', key === filter);
+            });
+          }
           var total = localTotal + bridgeRows.length;
-          $('memoryMeta').textContent = state.memoryQuery
-            ? (state.memories.length + ' / ' + total + ' 条 · 搜索（本地 ' + local.length + ' · 共用 ' + bridgeRows.length + '）')
-            : ('本地 ' + localTotal + ' 条 · 共用记忆 ' + bridgeRows.length + ' 条');
-          if (!state.memories.length) {
+          if (state.memoryQuery) {
+            $('memoryMeta').textContent = filtered.length + ' / ' + total + ' 条 · 搜索（当前：' + filter + '）';
+          } else if (filter === 'local') {
+            $('memoryMeta').textContent = '本地 ' + local.length + ' 条 · 共用 ' + bridgeRows.length + ' 条（只读）';
+          } else if (filter === 'bridge') {
+            $('memoryMeta').textContent = '共用 ' + bridgeRows.length + ' 条 · 只读来源';
+          } else if (filter === 'video') {
+            $('memoryMeta').textContent = '观看记录 ' + videoRows.length + ' 条 · 只读';
+          } else {
+            $('memoryMeta').textContent = '本地 ' + local.length + ' 条 · 共用 ' + bridgeRows.length + ' 条';
+          }
+          if (!filtered.length) {
             if (state.memoryQuery) {
               $('memoryList').innerHTML = emptyHtml('◈', '没有匹配的记忆。', [{ act: 'clear-memory-search', label: '清空搜索' }]);
+            } else if (filter === 'local') {
+              $('memoryList').innerHTML = emptyHtml('◈', '本地记忆是空的。<br>共用记忆还有 ' + bridgeRows.length + ' 条，属于只读来源（伪人插件 / 互通桥），在「共用记忆」标签里查看；要删得去来源处删，不能在这里删。');
+            } else if (filter === 'bridge' || filter === 'video') {
+              $('memoryList').innerHTML = emptyHtml('◈', '这个来源没有记忆。');
             } else {
               var actions = [{ act: 'new-memory', label: '+ 新建记忆' }, { act: 'import-memory', label: '导入资料' }];
               if (legacyAvailable()) actions.push({ act: 'import-legacy', label: '导入旧版资料' });
@@ -4363,6 +4405,19 @@
         });
         $('memorySearch').addEventListener('search', function () {
           if (!this.value) { state.memoryQuery = ''; loadMemories(); }
+        });
+        if ($('memoryFilters')) $('memoryFilters').addEventListener('click', function (e) {
+          var button = e.target.closest('[data-memory-filter]');
+          if (!button) return;
+          var key = button.getAttribute('data-memory-filter');
+          if (!key || key === state.memoryFilter) return;
+          var apply = function () {
+            state.memoryFilter = key;
+            state.memorySelected = null;
+            newMemory();
+            loadMemories();
+          };
+          if (isMemoryDirty()) confirmDiscardMemory(apply); else apply();
         });
         $('memoryList').addEventListener('click', function (e) {
           var row = e.target.closest('[data-memory]');
